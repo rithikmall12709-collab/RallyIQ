@@ -1,0 +1,131 @@
+name: Public tennis footage benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/public-video-benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  racketvision-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out RallyIQ
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install computer-vision dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ultralytics opencv-python-headless numpy pandas scipy scikit-learn joblib
+
+      - name: Download public RacketVision tennis sample
+        run: |
+          mkdir -p data benchmark-output
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/videos/match100_000.mp4" \
+            --output data/match100_000.mp4
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/all/match100/csv/000_ball.csv" \
+            --output data/match100_000_ball.csv
+          test -s data/match100_000.mp4
+          test -s data/match100_000_ball.csv
+          echo "Downloaded sample bytes: $(wc -c < data/match100_000.mp4)"
+          head -n 5 data/match100_000_ball.csv
+
+      - name: Run RallyIQ inference on public tennis footage
+        run: |
+          python - <<'PY'
+          import cv2
+          from pathlib import Path
+          from rallyiq.pipeline import run_analysis
+
+          video = Path("data/match100_000.mp4")
+          cap = cv2.VideoCapture(str(video))
+          if not cap.isOpened():
+              raise SystemExit("OpenCV could not open the downloaded public tennis video.")
+          fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+          width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+          height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+          frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+          cap.release()
+          if fps <= 0 or width <= 0 or height <= 0:
+              raise SystemExit(f"Invalid video metadata: fps={fps}, width={width}, height={height}")
+
+          # This broad image-boundary calibration is only a placeholder for the
+          # benchmark; tactical court coordinates are not evaluated in this run.
+          court_points = [
+              [0, height - 1],
+              [width - 1, height - 1],
+              [width - 1, 0],
+              [0, 0],
+          ]
+          # RacketVision labels this rally approximately every four source frames.
+          # Sampling at fps/4 and allowing one-frame label tolerance aligns samples.
+          sample_fps = fps / 4.0
+          print({
+              "fps": fps,
+              "dimensions": [width, height],
+              "source_frames": frame_count,
+              "analysis_fps": sample_fps,
+          })
+
+          result = run_analysis(
+              video_path=video,
+              court_points=court_points,
+              output_dir="benchmark-output",
+              sample_fps=sample_fps,
+              confidence=0.12,
+              device="cpu",
+          )
+          print("RALLYIQ_SUMMARY", result["summary"])
+          print("TRACK_ROWS", len(result["tracks"]))
+          PY
+
+      - name: Evaluate detections against RacketVision annotations
+        run: |
+          python evaluate_ball_tracking.py \
+            --video data/match100_000.mp4 \
+            --tracks benchmark-output/tracks.csv \
+            --labels data/match100_000_ball.csv \
+            --annotation-width 1920 \
+            --annotation-height 1080 \
+            --tolerance-px 30 \
+            --max-label-gap-frames 1 | tee benchmark-output/ball_metrics.json
+
+      - name: Publish benchmark report
+        if: always()
+        run: |
+          {
+            echo "## RallyIQ public-footage benchmark"
+            echo
+            echo "Dataset: https://huggingface.co/datasets/linfeng302/RacketVision (MIT license as listed on its dataset card)."
+            echo
+            if [ -f benchmark-output/ball_metrics.json ]; then
+              echo "Evaluation metrics:"
+              cat benchmark-output/ball_metrics.json
+            else
+              echo "Inference or evaluation did not produce metrics. See the job logs for the exact error."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rallyiq-racketvision-benchmark
+          path: |
+            benchmark-output/
+            data/match100_000_ball.csv
+          if-no-files-found: warn
+          retention-days: 7
