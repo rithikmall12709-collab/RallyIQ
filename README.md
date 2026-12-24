@@ -6,7 +6,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 ## Live demo and source
 
-- Live application: pending Streamlit Community Cloud deployment. See [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) for the exact deployment and smoke-test steps.
+- Live application: not deployed yet. Follow [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) to connect Streamlit Community Cloud and publish the app. See [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) for the exact deployment and smoke-test steps.
 - Portfolio page: [`docs/index.html`](docs/index.html) (enable GitHub Pages from the `docs/` folder to publish it).
 - Automated public-footage benchmark: [GitHub Actions](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml).
 - Source code: this GitHub repository.
