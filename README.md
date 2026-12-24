@@ -42,7 +42,7 @@ flowchart TD
 
 ## First public-footage benchmark (2026-12-24)
 
-RallyIQ ran end-to-end on the public RacketVision sample `match100_000.mp4` using CPU inference, sampled at 6.25 FPS from a 25 FPS, 1920×1080 source. The GitHub Actions job downloaded the video and labels, ran YOLO inference, produced annotated video/CSV/JSON outputs, and evaluated the ball coordinates against the supplied annotations.
+RallyIQ ran end-to-end on the public RacketVision sample `match100_000.mp4` using CPU inference, sampled at 6.25 FPS from a 25 FPS, 1920×1080 source. The GitHub Actions job downloaded the video and labels, ran YOLO inference, produced annotated video/CSV/JSON outputs, and evaluated ball coordinates against the supplied annotations. The benchmark now uses manually estimated singles-court corners for this broadcast camera and the court-aware player filter.
 
 | Metric | Result |
 |---|---:|
@@ -58,9 +58,13 @@ RallyIQ ran end-to-end on the public RacketVision sample `match100_000.mp4` usin
 | F1 | 0.3200 |
 | Mean localization error on matched detections | 8.887 px |
 | Candidate shot events | 6 |
+| Unique player track IDs after court filtering | 2 |
+| Maximum simultaneous player tracks | 2 |
+| Raw person detections across sampled frames | 836 |
+| Person detections retained near the singles court | 105 |
 | Player tracks created | 21 |
 
-**Interpretation:** The general-purpose detector found relatively few annotated ball positions (21.1% recall at the chosen 30-pixel tolerance), although two-thirds of its returned detections matched within tolerance. The 8.887-pixel localization error is conditional on the eight true-positive matches; it does not describe missed frames. The 21 player tracks for a two-player clip also indicates identity fragmentation in the current lightweight tracker. Six shot events are candidates, not manually verified contacts.
+**Interpretation:** The general-purpose detector found relatively few annotated ball positions (21.1% recall at the chosen 30-pixel tolerance), although two-thirds of its returned detections matched within tolerance. The 8.887-pixel localization error is conditional on the eight true-positive matches; it does not describe missed frames. Court-aware filtering reduced 836 raw person detections to 105 on-court candidates and produced two player track IDs for this singles clip. Six shot events are candidates, not manually verified contacts. The court corners were hand-estimated for this one camera view; this does not validate automatic court calibration.
 
 This is a first baseline on one short clip, not a representative benchmark or evidence of coaching-grade performance. Improve recall and tracking continuity, then evaluate across multiple clips, camera angles, and lighting conditions. The full run and seven-day downloadable artifacts are available in [GitHub Actions run 51533969408](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51533969408).
 
@@ -103,7 +107,7 @@ The first real inference run downloads `yolo11n.pt` if it is not already cached.
 
 ## Public demo safeguards
 
-The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 90 seconds and removes temporary upload and result files older than one hour when the app next runs.
+The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 45 seconds and removes temporary upload and result files older than one hour when the app next runs.
 
 When used locally, video processing happens on the user's computer. When hosted, uploaded video is sent to the hosting provider's server and may be temporarily stored there for processing. Do not upload private footage or videos of people who have not consented. These safeguards are basic demo controls, not a full privacy or multi-user security system.
 
@@ -123,7 +127,7 @@ The hosted version processes uploads on the host, not on the visitor's computer.
 ## Video and court-calibration workflow
 
 1. Record from a fixed, elevated position with both singles sidelines and both baselines visible.
-2. Start with a 30–90 second clip, landscape orientation, and bright lighting.
+2. Start with a 20–45 second clip, landscape orientation, and bright lighting.
 3. Upload the clip in RallyIQ.
 4. Select the four singles-court corners in this order: near-left, near-right, far-right, far-left.
 5. Verify that the green calibration outline follows the actual singles-court boundaries.
