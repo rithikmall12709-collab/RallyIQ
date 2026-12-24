@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 import cv2
@@ -78,20 +79,37 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
         fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color="#202020", width=2), showlegend=False, hoverinfo="skip"))
 
     if not tracks.empty:
-        for object_type, track_id in [("player", "player_1"), ("player", "player_2"), ("ball", "ball")]:
-            subset = tracks[(tracks.object_type == object_type) & (tracks.track_id == track_id)]
-            if not subset.empty:
-                fig.add_trace(
-                    go.Scatter(
-                        x=subset.court_x,
-                        y=subset.court_y,
-                        mode="lines+markers" if object_type == "player" else "markers",
-                        name=track_id.replace("_", " ").title(),
-                        marker=dict(size=5 if object_type == "player" else 4),
-                        line=dict(width=2),
-                        opacity=0.75,
-                    )
+        player_rows = tracks[tracks.object_type == "player"]
+        longest_player_ids = (
+            player_rows.groupby("track_id").size().sort_values(ascending=False).head(2).index
+            if not player_rows.empty else []
+        )
+        for index, track_id in enumerate(longest_player_ids, start=1):
+            subset = player_rows[player_rows.track_id == track_id]
+            fig.add_trace(
+                go.Scatter(
+                    x=subset.court_x,
+                    y=subset.court_y,
+                    mode="lines+markers",
+                    name=f"Player track {index}",
+                    marker=dict(size=5),
+                    line=dict(width=2),
+                    opacity=0.75,
                 )
+            )
+        ball_rows = tracks[(tracks.object_type == "ball") & (tracks.track_id == "ball")]
+        if not ball_rows.empty:
+            ball_rows = ball_rows.dropna(subset=["court_x", "court_y"])
+            fig.add_trace(
+                go.Scatter(
+                    x=ball_rows.court_x,
+                    y=ball_rows.court_y,
+                    mode="markers",
+                    name="Ball detections",
+                    marker=dict(size=4),
+                    opacity=0.75,
+                )
+            )
     if not events.empty:
         valid = events.dropna(subset=["target_x", "target_y"])
         if not valid.empty:
@@ -116,7 +134,7 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
     return fig
 
 
-uploaded = st.file_uploader("Upload match footage", type=["mp4", "mov", "avi", "mkv", "m4v"])
+uploaded = st.file_uploader("Upload match footage", type=["mp4", "mov", "avi", "mkv", "m4v"], key="rallyiq_upload_video")
 if uploaded is None:
     st.info("Start with a stable, elevated camera angle where both singles sidelines and baselines are visible.")
     st.markdown(
@@ -131,9 +149,11 @@ if uploaded.size > MAX_UPLOAD_BYTES:
 
 raw = uploaded.getvalue()
 file_hash = hashlib.sha1(raw).hexdigest()[:12]
+session_id = st.session_state.setdefault("rallyiq_session_id", uuid.uuid4().hex[:12])
+session_key = f"{file_hash}_{session_id}"
 video_dir = UPLOAD_ROOT
 video_dir.mkdir(parents=True, exist_ok=True)
-video_path = video_dir / f"{file_hash}_{Path(uploaded.name).name}"
+video_path = video_dir / f"{session_key}_{Path(uploaded.name).name}"
 if not video_path.exists() or video_path.stat().st_size != len(raw):
     video_path.write_bytes(raw)
 
@@ -191,8 +211,8 @@ with right:
     for index, (name, default) in enumerate(zip(point_names, defaults)):
         st.markdown(f"**{index + 1}. {name}**")
         c1, c2 = st.columns(2)
-        x = c1.number_input(f"x{index + 1}", min_value=0, max_value=max(1, width - 1), value=max(0, min(width - 1, default[0])), key=f"x_{file_hash}_{index}")
-        y = c2.number_input(f"y{index + 1}", min_value=0, max_value=max(1, height - 1), value=max(0, min(height - 1, default[1])), key=f"y_{file_hash}_{index}")
+        x = c1.number_input(f"x{index + 1}", min_value=0, max_value=max(1, width - 1), value=max(0, min(width - 1, default[0])), key=f"x_{session_key}_{index}")
+        y = c2.number_input(f"y{index + 1}", min_value=0, max_value=max(1, height - 1), value=max(0, min(height - 1, default[1])), key=f"y_{session_key}_{index}")
         points.append((float(x), float(y)))
 
 try:
@@ -224,7 +244,7 @@ with c3:
 st.caption("The first run downloads the general-purpose YOLO11n checkpoint. CPU inference works but may be slow; a CUDA-enabled PyTorch install is recommended for longer videos.")
 
 if st.button("Analyze video", type="primary", disabled=not calibration_ok, width="stretch"):
-    output_dir = RESULT_ROOT / file_hash
+    output_dir = RESULT_ROOT / session_key
     progress = st.progress(0.0)
     status = st.empty()
 
@@ -243,13 +263,13 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
                 device=None if device == "Auto" else ("cpu" if device == "CPU" else "0"),
                 progress_callback=update_progress,
             )
-        st.session_state[f"rallyiq_result_{file_hash}"] = result
+        st.session_state[f"rallyiq_result_{session_key}"] = result
         st.success("Analysis completed.")
     except Exception as exc:
         st.error(f"Analysis failed: {exc}")
         st.exception(exc)
 
-result = st.session_state.get(f"rallyiq_result_{file_hash}")
+result = st.session_state.get(f"rallyiq_result_{session_key}")
 if result:
     st.divider()
     st.subheader("3. Match analysis")
@@ -269,7 +289,7 @@ if result:
     tab1, tab2, tab3, tab4 = st.tabs(["Court map", "Shot events", "Annotated video", "Coach evaluation"])
     with tab1:
         st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
-        st.caption("The court map is a perspective-corrected visualization. The first two player IDs are displayed when present; additional IDs remain in the downloadable tracks file.")
+        st.caption(f"The court map is a perspective-corrected visualization. It displays the two longest player-track segments. The pipeline retained {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections after court-region filtering. Track IDs can still fragment after occlusions or missed detections.")
     with tab2:
         events = result["events"]
         if events.empty:
@@ -288,10 +308,10 @@ if result:
         st.video(str(result["annotated_video"]))
         st.caption("This is a sampled-frame analysis replay, not the original full-frame-rate recording.")
     with tab4:
-        st.write("Rate each candidate shot from 1–5 and enter the winning player ID for its point. Player IDs are shown in the annotated video; leave the winner blank when it is unclear. This supports separate comparisons against coach judgment and the observed point result.")
+        st.write("Rate each candidate shot from 1–5 and enter the winning player ID for its point. The template includes both fields. Player IDs are shown in the annotated video; leave the winner blank when it is unclear.")
         events = result["events"]
         if not events.empty:
-            labels = pd.DataFrame({"event_id": events.event_id, "coach_rating": [None] * len(events), "coach_note": [""] * len(events)})
+            labels = pd.DataFrame({"event_id": events.event_id, "coach_rating": [None] * len(events), "point_winner_id": [None] * len(events), "coach_note": [""] * len(events)})
         else:
             labels = pd.DataFrame(columns=["event_id", "coach_rating", "coach_note"])
         st.download_button(
@@ -300,7 +320,7 @@ if result:
             file_name="rallyiq_coach_labels_template.csv",
             mime="text/csv",
         )
-        label_file = st.file_uploader("Upload completed coach ratings CSV", type=["csv"], key=f"coach_labels_{file_hash}")
+        label_file = st.file_uploader("Upload completed coach ratings CSV", type=["csv"], key=f"coach_labels_{session_key}")
         if label_file is not None and not events.empty:
             try:
                 coach = pd.read_csv(label_file)
@@ -345,6 +365,20 @@ if result:
                         st.info("At least three matched, valid coach ratings are needed to calculate a correlation.")
             except Exception as exc:
                 st.error(f"Could not read coach ratings: {exc}")
+
+    st.divider()
+    with st.expander("Privacy and temporary files"):
+        st.write("Your upload and generated files are held in temporary storage for this session. Use the button below to delete this session's video and analysis outputs immediately.")
+        if st.button("Delete my video and analysis files", key=f"delete_{session_key}"):
+            try:
+                video_path.unlink(missing_ok=True)
+                shutil.rmtree(RESULT_ROOT / session_key, ignore_errors=True)
+                st.session_state.pop(f"rallyiq_result_{session_key}", None)
+                st.session_state.pop("rallyiq_upload_video", None)
+                st.success("This session's video and analysis files were deleted.")
+                st.rerun()
+            except OSError as exc:
+                st.error(f"Could not delete temporary files: {exc}")
 
 st.divider()
 st.caption("RallyIQ v0.1 · Research prototype. No automatic winner detection, reliable shot classification, spin estimation, or calibrated decision-quality prediction is claimed.")
