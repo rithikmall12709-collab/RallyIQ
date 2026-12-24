@@ -31,7 +31,7 @@ st.markdown(
 )
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-MAX_VIDEO_SECONDS = 90
+MAX_VIDEO_SECONDS = 45
 TEMP_ROOT = Path(tempfile.gettempdir())
 UPLOAD_ROOT = TEMP_ROOT / "rallyiq_uploads"
 RESULT_ROOT = TEMP_ROOT / "rallyiq_results"
@@ -158,7 +158,7 @@ if uploaded is None:
     st.info("Start with a stable, elevated camera angle where both singles sidelines and baselines are visible.")
     st.markdown(
         "**Best first test:** a full-court practice recording, fixed camera, good lighting, "
-        "and as few obstructions as possible. Start with a short clip (30–90 seconds)."
+        "and as few obstructions as possible. Start with a short clip (20–45 seconds)."
     )
     st.stop()
 
@@ -186,7 +186,7 @@ source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
 frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 duration = frame_count / source_fps if frame_count else 0.0
 if duration > MAX_VIDEO_SECONDS:
-    st.error("This public demo is limited to 90 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
+    st.error("This public demo is limited to 45 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
     st.stop()
 preview_second = st.slider("Choose a frame for court calibration (seconds)", 0.0, max(0.0, duration), 0.0, 0.5) if duration else 0.0
 cap.set(cv2.CAP_PROP_POS_MSEC, preview_second * 1000)
@@ -254,7 +254,7 @@ if calibration_ok:
 st.subheader("2. Run analysis")
 c1, c2, c3 = st.columns(3)
 with c1:
-    sample_fps = st.select_slider("Analysis sampling rate", options=[4.0, 6.0, 8.0, 10.0, 12.0], value=8.0)
+    sample_fps = st.select_slider("Analysis sampling rate", options=[4.0, 6.0, 8.0, 10.0, 12.0], value=4.0)
 with c2:
     confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
 with c3:
@@ -295,7 +295,7 @@ if result:
     summary = result["summary"]
     metrics = st.columns(5)
     metrics[0].metric("Sampled frames", f"{summary['analyzed_frames']:,}")
-    metrics[1].metric("Player IDs", summary["players_tracked"])
+    metrics[1].metric("Player track IDs", summary["players_tracked"])
     metrics[2].metric("Ball detection", f"{summary['ball_detection_rate']:.0%}")
     metrics[3].metric("Shot candidates", summary["candidate_shot_events"])
     score = summary["mean_decision_score"]
