@@ -1,4 +1,4 @@
-name: Import RallyIQ source bundle
+name: Import RallyIQ source bundle # retry after complete chunk verification
 
 on:
   push:
