@@ -7,13 +7,20 @@
 - `python -m unittest discover -s tests -v`: **6 tests passed**.
 - `python -m py_compile app.py evaluate_ball_tracking.py train_decision_model.py`: passed.
 - ZIP integrity check: passed.
+- GitHub Actions source import: passed.
 
 The pipeline integration test creates a short synthetic MP4 and injects a deterministic fake detector. It confirms that OpenCV video decoding, frame sampling, player/ball tracker updates, event generation, annotated MP4 writing, and CSV/JSON exports work together. The ball evaluator is tested against small synthetic labels with known expected precision, recall, and localization error.
 
+## Public-footage benchmark
+
+A separate GitHub Actions runner (Python 3.12) successfully completed a real CPU inference and evaluation run on the RacketVision sample. See the README for measured metrics and caveats, and [the run log](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51533969408) for job status. The run downloaded the clip and annotations, executed the YOLO pipeline, generated an annotated MP4 and CSV/JSON artifacts, and evaluated detections against labels.
+
+The first measured baseline was precision 0.6667, recall 0.2105, and F1 0.3200 at a 30-pixel tolerance over 38 aligned sampled frames. Eight detections matched; 30 labeled ball-visible frames were missed. Mean localization error was 8.887 px on matched detections only. Twenty-one player tracks were generated in the short two-player clip, indicating substantial identity fragmentation. Six shot events were candidates requiring manual review.
+
 ## Not yet verified
 
-- Real YOLO11n inference on a public tennis video.
-- Actual ball-tracking accuracy against RacketVision labels.
-- Full Streamlit UI execution or hosted deployment.
+- Full interactive Streamlit UI execution or a live Streamlit Community Cloud deployment.
+- Tactical-decision score validity against independent coach ratings.
+- Robustness across multiple clips, courts, angles, lighting conditions, and players.
 
-The execution environment used for this report has Python 3.13.5, while the project intentionally targets Python 3.10–3.12. Streamlit and Ultralytics are not installed in this runtime, and external video downloads are blocked. Therefore, no real-footage or full-app run is claimed. Use `TEST_DATA.md` to download the MIT-licensed RacketVision sample and run the real evaluation on a Python 3.12 machine with project dependencies installed.
+The automated public-footage benchmark uses a broad image-boundary calibration only; it evaluates ball-center detection and does not validate tactical court geometry or decision quality.
