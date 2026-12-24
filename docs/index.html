@@ -67,7 +67,7 @@ ul{color:var(--muted);padding-left:20px}li{margin:8px 0}.foot{display:flex;justi
 <div class="metric"><strong>8.89 px</strong><span>Mean error on matched balls</span></div>
 </div>
 <section id="system">
-<div class="eyebrow">How it works</div><h2>From video to a reviewable point model</h2>
+<div class="eyebrow">Engineering validation</div><h2>9 automated tests passing</h2><p class="section-intro">Python 3.12 CI verifies the Streamlit app starts, the synthetic video pipeline exports structured results, ball metrics calculate correctly, and court mapping/player tracking invariants hold. <a href="https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51537880636">View latest passing CI run ↗</a></p><div class="eyebrow">How it works</div><h2>From video to a reviewable point model</h2>
 <p class="section-intro">The pipeline samples footage, detects players and the ball, maps positions into a calibrated court plane, and extracts candidate contact events for human review.</p>
 <div class="arch">
 <div class="node">Match video<small>MP4 / MOV / AVI</small></div><div class="node">Object detection<small>YOLO11n</small></div><div class="node">Court tracking<small>OpenCV · homography</small></div><div class="node">Shot candidates<small>Temporal heuristics</small></div>
