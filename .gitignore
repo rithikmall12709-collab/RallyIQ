@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.streamlit/secrets.toml
+rallyiq/artifacts/*.joblib
+*.mp4
+*.mov
+*.avi
+*.mkv
+.DS_Store
+*.pt
+*.webm
+*.m4v
+outputs/
+data/
+.pytest_cache/

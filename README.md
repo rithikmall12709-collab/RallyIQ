@@ -1,53 +1,58 @@
-# RallyIQ
+# RallyIQ — AI Tennis Performance Intelligence
 
-**AI-assisted tennis video analysis and performance intelligence.**
+RallyIQ is a computer-vision research prototype for turning tennis footage into reviewable player/ball tracks, candidate shot events, and interpretable tactical features.
 
-RallyIQ is a computer-vision prototype that processes tennis footage to detect players and the ball, track object positions, map detections into court coordinates, extract candidate shot events, and generate explainable tactical features.
+**Status:** MVP / research prototype. This repository does not claim production-grade tennis ball tracking or a validated tactical decision-quality model.
 
-> **Status:** Research MVP. The current application uses general-purpose pretrained object-detection weights and heuristic tactical scoring. It is not a validated coaching or officiating system. Ball detection, shot-event classification, and tactical recommendations require evaluation against labeled tennis footage and expert review.
+## Live demo and source
 
-## Features
+- Live application: add your Streamlit Community Cloud URL here after deployment.
+- Source code: this GitHub repository.
+- Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
-- Streamlit interface for uploading and reviewing tennis footage.
-- YOLO-based player and ball detection.
-- Player and ball track exports.
-- Four-corner court calibration and perspective mapping.
-- Candidate shot-event extraction.
-- Explainable tactical feature scoring.
-- CSV/JSON exports for further analysis.
-- Coach-rating workflow and supervised-model training scaffold.
-- Ball-tracking evaluation script for comparing detections against frame-level annotations.
+## System architecture
 
-## Architecture
-
-```text
-Tennis video
-    |
-    v
-Frame sampling (OpenCV)
-    |
-    v
-YOLO object detection
-    |
-    v
-Player / ball association and tracking
-    |
-    v
-Court perspective mapping
-    |
-    v
-Candidate shot-event extraction
-    |
-    v
-Tactical feature scoring
-    |
-    v
-Streamlit dashboard + CSV / JSON exports
+```mermaid
+flowchart TD
+    A[Match video] --> B[Frame sampling]
+    B --> C[YOLO11n: person + sports ball]
+    C --> D[Player and ball association]
+    D --> E[Manual court calibration / homography]
+    E --> F[Candidate shot-event extraction]
+    F --> G[Explainable tactical features]
+    G --> H[Heuristic score or coach-trained regressor]
+    H --> I[Interactive review + CSV / JSON / MP4 exports]
 ```
 
-## Run locally
+## What the MVP does
 
-Python 3.10–3.12 is supported. Python 3.12 is recommended.
+- **Video ingest:** MP4, MOV, AVI, MKV, and M4V.
+- **Player detection:** Ultralytics YOLO11n using the general-purpose COCO `person` class.
+- **Ball detection:** COCO `sports ball` class, with a simple velocity-guided association tracker.
+- **Player tracking:** greedy distance-based association with clip-local IDs.
+- **Court calibration:** four manually selected singles-court corners map image coordinates to an 8.23 m × 23.77 m court plane.
+- **Candidate shot events:** proximity windows are merged into probable contact events with estimated hitter and target.
+- **Tactical baseline:** explainable open-space, shot-depth, and court-margin heuristics produce a 0–100 baseline score.
+- **Coach feedback:** export candidate events for 1–5 coach ratings; compare the ratings with the baseline and observed point outcome labels.
+- **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
+- **Exports:** annotated sampled-frame MP4, event CSV, track CSV, and JSON summary.
+
+## Important limitations
+
+The general-purpose COCO sports-ball class is not a tennis-specific detector. Ball recall will vary substantially with camera angle, resolution, lighting, blur, and occlusion. The tracker is a lightweight association heuristic, not a learned multi-object tracker. Player IDs can switch after missed detections or large movement.
+
+Shot events, targets, and shot labels are candidate estimates for manual review. The current labels `serve candidate`, `volley candidate`, and `groundstroke candidate` are rough position-based guesses, not validated stroke recognition. The 0–100 tactical score is a transparent heuristic, not a probability or proof that a shot was good. It does not yet account for spin, velocity vector, player acceleration, opponent reachable area, rally score, or strategic risk preference.
+
+The app does not yet implement a temporal transformer, reinforcement-learning policy, automatic court-line detection, reliable impact/bounce localization, or a validated decision-quality model. Those are research directions, not completed features.
+
+## Requirements
+
+- Python 3.10–3.12.
+- 8 GB RAM minimum; 16 GB recommended.
+- CPU inference works, but can be slow. A compatible CUDA-enabled PyTorch install can accelerate local analysis.
+- Fixed full-court video is strongly preferred.
+
+## Run locally (Windows PowerShell)
 
 ```powershell
 py -3.12 -m venv .venv
@@ -57,70 +62,122 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-On macOS/Linux:
+## Run locally (macOS / Linux)
 
 ```bash
-python3.12 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first YOLO run may download model weights. CPU inference is supported; a compatible GPU can improve throughput.
+The first real inference run downloads `yolo11n.pt` if it is not already cached. That requires internet access. The model weights are cached outside the repository and should not be committed.
 
-## Run tests
+## Public demo safeguards
+
+The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 90 seconds and removes temporary upload and result files older than one hour when the app next runs.
+
+When used locally, video processing happens on the user's computer. When hosted, uploaded video is sent to the hosting provider's server and may be temporarily stored there for processing. Do not upload private footage or videos of people who have not consented. These safeguards are basic demo controls, not a full privacy or multi-user security system.
+
+For a public demo, use short clips and expect CPU processing to be slow. Streamlit Community Cloud may not have enough RAM/CPU for longer videos or multiple concurrent users. A separate GPU-backed processing worker would be the next architectural step if usage grows.
+
+## Deploy to Streamlit Community Cloud
+
+1. Push the contents of this repository to a GitHub repository. `app.py` and `requirements.txt` must be at the repository root.
+2. Open [Streamlit Community Cloud](https://share.streamlit.io/) and connect the GitHub repository.
+3. Select branch `main` and main file path `app.py`.
+4. Select Python 3.12 in the deployment's advanced settings.
+5. Deploy and inspect the build logs if dependency installation fails.
+6. Test the hosted app using a short, non-sensitive video.
+
+The hosted version processes uploads on the host, not on the visitor's computer. Keep the upload limit and privacy notice in place.
+
+## Video and court-calibration workflow
+
+1. Record from a fixed, elevated position with both singles sidelines and both baselines visible.
+2. Start with a 30–90 second clip, landscape orientation, and bright lighting.
+3. Upload the clip in RallyIQ.
+4. Select the four singles-court corners in this order: near-left, near-right, far-right, far-left.
+5. Verify that the green calibration outline follows the actual singles-court boundaries.
+6. Start at 4–8 sampled frames per second.
+7. Review the annotated replay and CSV exports. Reject false contacts and incorrect destinations before using the events as labels.
+
+## Testing
+
+Run the current automated suite:
 
 ```bash
-pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 ```
 
-The automated tests cover core geometry/scoring behavior, ball-metric calculations, and a synthetic end-to-end pipeline run. Synthetic tests do **not** establish real-world tennis tracking accuracy.
+The suite contains unit tests for court mapping, heuristic score bounds, and event extraction, plus a deterministic pipeline smoke test. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
 
-## Evaluate against labeled tennis footage
+For the real-footage evaluation recipe, sample download commands, and ground-truth ball annotations, see [`TEST_DATA.md`](TEST_DATA.md). The public RacketVision dataset is a useful next evaluation set. Report precision, recall, and pixel localization error only after matching RallyIQ samples to the ground-truth frame indices and coordinates.
 
-See [TEST_DATA.md](TEST_DATA.md) for instructions to download a sample from the MIT-licensed [RacketVision dataset](https://huggingface.co/datasets/linfeng302/RacketVision). Do not commit downloaded match videos or private footage to this repository.
+## Coach-label collection
 
-After processing a clip and downloading the RallyIQ tracks CSV, compare ball detections with annotations:
+1. Export candidate events from multiple matches.
+2. Have coaches rate decision quality from 1–5 without first revealing the point outcome.
+3. Record `point_winner_id` when known.
+4. Preserve `match_id` so training and evaluation can split by match.
+5. Compare heuristic scores to coach ratings and point outcomes separately.
+
+Suggested rating scale:
+
+- **1:** clearly poor choice for the observed position and rally context.
+- **2:** below-average option with a meaningful tactical downside.
+- **3:** defensible or neutral choice.
+- **4:** strong choice given the observed context.
+- **5:** excellent choice that exploits the tactical situation.
+
+The point outcome is not proof of decision quality. Keep shot selection, execution quality, and outcome as separate concepts.
+
+## Train the optional coach-supervised model
+
+Combine reviewed event exports into one CSV with all `FEATURE_COLUMNS` and a `coach_rating` column (1–5). Include a `match_id` column for match-held-out validation.
 
 ```bash
-python evaluate_ball_tracking.py \
-  --video data/match100_000.mp4 \
-  --tracks rallyiq_tracks.csv \
-  --labels data/match100_000_ball.csv \
-  --annotation-width 1920 \
-  --annotation-height 1080 \
-  --tolerance-px 30
+python train_decision_model.py --data labeled_events.csv
 ```
 
-The evaluation script reports precision, recall, F1, and localization error at sampled frames with aligned labels. Document the video, sampling rate, tolerance, and annotation source alongside any reported metric.
+The trainer reports held-out MAE and R², then fits the model to all supplied labels and saves `rallyiq/artifacts/decision_model.joblib`. The app uses it on the next analysis run. A small or one-match dataset is not evidence of generalization. Prefer multiple coaches, adjudicated disagreements, and validation splits by player and match.
 
-## Important limitations
+## Project structure
 
-1. **Ball tracking:** A small, fast-moving tennis ball is difficult to detect consistently. The current generic detector is not a tennis-specialized ball model.
-2. **Shot recognition:** Extracted contacts and shot labels are candidate events that require manual verification.
-3. **Tactical score:** The initial score is heuristic and explainable, not a validated measure of decision quality.
-4. **Coach agreement:** Reliable supervised evaluation needs independent expert ratings and match-level train/test separation.
-5. **Hosted use:** Uploaded video is processed by the hosting provider. Do not upload private footage or recordings without permission. Add appropriate retention controls before broad public use.
+```text
+rallyiq/
+├── app.py
+├── train_decision_model.py
+├── evaluate_ball_tracking.py
+├── requirements.txt
+├── requirements-test.txt
+├── README.md
+├── TEST_DATA.md
+├── .streamlit/config.toml
+├── .github/workflows/tests.yml
+├── rallyiq/
+│   ├── court.py
+│   ├── detection.py
+│   ├── tracking.py
+│   ├── events.py
+│   ├── decision_model.py
+│   └── pipeline.py
+└── tests/
+    ├── test_core.py
+    └── test_pipeline_integration.py
+```
 
-## Responsible use and privacy
+## Research roadmap
 
-Use footage you own or have permission to analyze. Avoid uploading identifiable footage of minors without the required consent. Locally run footage remains on the local machine; hosted footage is sent to the application host for processing. Temporary uploaded files should be deleted after analysis.
+1. Train a tennis-specific ball detector from annotated frames and hard negatives.
+2. Add an uncertainty-aware temporal tracker using optical flow and motion priors.
+3. Detect court keypoints automatically and measure homography error.
+4. Annotate contact, bounce, and net-crossing events; evaluate with held-out footage.
+5. Represent tactical state at contact using player position/velocity, ball state, opponent reachable area, score, and rally phase.
+6. Compare heuristic and supervised models against blinded multi-coach ratings.
+7. Consider offline reinforcement learning only after the state estimates and labels are reliable.
 
-## Roadmap
+## Acknowledgments
 
-- Tennis-specific ball detector and tracking benchmark.
-- Better player identity continuity and court calibration.
-- Manually verified shot/contact annotations.
-- Coach-supervised decision-quality model.
-- Held-out match evaluation and ablation studies.
-- Scalable processing backend and stronger privacy controls.
-
-## Attribution
-
-RallyIQ's sample evaluation instructions reference [RacketVision](https://huggingface.co/datasets/linfeng302/RacketVision), a multi-sport benchmark distributed under an MIT license according to its dataset card. See [TEST_DATA.md](TEST_DATA.md) and the dataset's own license and citation instructions.
-
----
-
-**RallyIQ is an engineering and research prototype, not a substitute for a coach's judgment.**
+The public test-data instructions reference the RacketVision dataset by Linfeng Dong and collaborators. See [`TEST_DATA.md`](TEST_DATA.md) for attribution and license details.

@@ -1,0 +1,169 @@
+"""End-to-end video analysis pipeline."""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import cv2
+import pandas as pd
+
+from .court import CourtMapper
+from .decision_model import apply_decision_scores
+from .detection import YoloDetector
+from .events import build_track_table, extract_shot_events
+from .tracking import BallTracker, PlayerTracker
+
+
+def _draw_overlay(frame, players, ball, court_points, trails):
+    canvas = frame.copy()
+    if court_points is not None:
+        points = court_points.astype("int32").reshape((-1, 1, 2))
+        cv2.polylines(canvas, [points], isClosed=True, color=(60, 220, 80), thickness=2)
+    for player_id, player in players.items():
+        x1, y1, x2, y2 = (int(value) for value in player["bbox"])
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), (255, 170, 30), 2)
+        cv2.putText(
+            canvas,
+            f"Player {player_id}",
+            (x1, max(20, y1 - 8)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            (255, 170, 30),
+            2,
+            cv2.LINE_AA,
+        )
+    for point in trails[-14:]:
+        if point is not None:
+            cv2.circle(canvas, (int(point[0]), int(point[1])), 3, (0, 210, 255), -1)
+    if ball is not None:
+        cv2.circle(canvas, (int(ball[0]), int(ball[1])), 7, (0, 0, 255), -1)
+        cv2.circle(canvas, (int(ball[0]), int(ball[1])), 11, (255, 255, 255), 1)
+    return canvas
+
+
+def run_analysis(
+    video_path: str | Path,
+    court_points,
+    output_dir: str | Path,
+    sample_fps: float = 8.0,
+    weights: str = "yolo11n.pt",
+    confidence: float = 0.12,
+    device: str | None = None,
+    progress_callback=None,
+):
+    video_path = Path(video_path)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    match_id = video_path.stem.replace(" ", "_")[:40]
+    court = CourtMapper(court_points)
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video: {video_path}")
+    source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    if frame_width <= 0 or frame_height <= 0:
+        cap.release()
+        raise RuntimeError("The video has invalid dimensions or an unsupported codec.")
+
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    annotated_path = output_dir / f"{match_id}_annotated.mp4"
+    writer = cv2.VideoWriter(str(annotated_path), fourcc, sample_fps, (frame_width, frame_height))
+    if not writer.isOpened():
+        cap.release()
+        raise RuntimeError("Could not create annotated MP4. Check local video codec support.")
+
+    detector = YoloDetector(weights=weights, confidence=confidence, image_size=960, device=device)
+    player_tracker = PlayerTracker()
+    ball_tracker = BallTracker()
+    diagonal = math.hypot(frame_width, frame_height)
+    frames = []
+    trail = []
+    frame_index = 0
+    next_sample_time = 0.0
+    analyzed = 0
+    court_pixels = court.image_points
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            timestamp = frame_index / source_fps
+            frame_index += 1
+            if timestamp + 1e-6 < next_sample_time:
+                continue
+            next_sample_time += 1.0 / sample_fps
+
+            people, balls = detector.detect(frame)
+            player_state = player_tracker.update(people, diagonal)
+            ball_state = ball_tracker.update(balls, diagonal)
+            record = {
+                "timestamp_s": timestamp,
+                "players": player_state,
+                "ball": ball_state,
+                "width": frame_width,
+                "height": frame_height,
+            }
+            frames.append(record)
+            trail.append(ball_state)
+            writer.write(_draw_overlay(frame, player_state, ball_state, court_pixels, trail))
+            analyzed += 1
+            if progress_callback is not None and analyzed % 3 == 0:
+                fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
+                progress_callback(fraction, analyzed)
+    finally:
+        cap.release()
+        writer.release()
+
+    if not frames:
+        raise RuntimeError("No frames were analyzed. Check the source video and frame rate.")
+
+    events = extract_shot_events(frames, court, sample_fps, match_id)
+    events = apply_decision_scores(events)
+    tracks = build_track_table(frames, court)
+
+    player_ids = {
+        player_id
+        for frame in frames
+        for player_id in frame["players"].keys()
+    }
+    ball_frames = sum(frame["ball"] is not None for frame in frames)
+    valid_scores = events["decision_score"].dropna() if not events.empty else pd.Series(dtype=float)
+    summary = {
+        "match_id": match_id,
+        "source_video": video_path.name,
+        "source_fps": round(float(source_fps), 3),
+        "analysis_fps": float(sample_fps),
+        "source_frames": int(total_frames),
+        "analyzed_frames": len(frames),
+        "players_tracked": len(player_ids),
+        "ball_detection_rate": round(ball_frames / len(frames), 4),
+        "candidate_shot_events": int(len(events)),
+        "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
+        "score_source": str(events["score_source"].iloc[0]) if not events.empty else "not available",
+        "important_caveat": "Shot events, ball destinations, and tactical scores are estimates; review before drawing conclusions.",
+    }
+
+    events_path = output_dir / "events.csv"
+    tracks_path = output_dir / "tracks.csv"
+    summary_path = output_dir / "summary.json"
+    events.to_csv(events_path, index=False)
+    tracks.to_csv(tracks_path, index=False)
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    if progress_callback is not None:
+        progress_callback(1.0, analyzed)
+
+    return {
+        "summary": summary,
+        "events": events,
+        "tracks": tracks,
+        "annotated_video": annotated_path,
+        "events_csv": events_path,
+        "tracks_csv": tracks_path,
+        "summary_json": summary_path,
+    }

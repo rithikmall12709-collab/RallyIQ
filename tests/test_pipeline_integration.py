@@ -1,0 +1,112 @@
+"""Smoke-test the full video pipeline with deterministic fake detections.
+
+This validates video decoding, frame sampling, trackers, event export, and
+annotated-video writing without downloading model weights. It does NOT measure
+real YOLO accuracy; use TEST_DATA.md for that evaluation.
+"""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+
+from rallyiq.detection import BoxDetection
+from rallyiq.pipeline import run_analysis
+
+
+class FakeDetector:
+    """Deterministic detector used only by the integration smoke test."""
+
+    def __init__(self, **_kwargs):
+        self.frame_number = 0
+
+    def detect(self, _frame):
+        index = self.frame_number
+        self.frame_number += 1
+
+        people = [
+            BoxDetection(132, 154, 168, 226, 0.99, 0),
+            BoxDetection(132, 14, 168, 88, 0.99, 0),
+        ]
+
+        # The ball moves between the near and far halves. The deterministic
+        # positions are deliberately simple and are not intended to model the
+        # real kinematics of a tennis shot.
+        phase = index % 20
+        if phase < 5:
+            ball_xy = (150 + 2 * phase, 208 - 2 * phase)
+        elif phase < 10:
+            ball_xy = (160 + 3 * (phase - 5), 188 - 12 * (phase - 5))
+        elif phase < 15:
+            ball_xy = (175 - 3 * (phase - 10), 128 - 12 * (phase - 10))
+        else:
+            ball_xy = (160 - 2 * (phase - 15), 68 + 2 * (phase - 15))
+        if index % 6 == 5:
+            ball = []  # Deliberate missed detections for export/recall coverage.
+        else:
+            ball = [BoxDetection(ball_xy[0] - 3, ball_xy[1] - 3, ball_xy[0] + 3, ball_xy[1] + 3, 0.90, 32)]
+        return people, ball
+
+
+class PipelineIntegrationTests(unittest.TestCase):
+    def test_pipeline_writes_video_and_structured_exports(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            video_path = root / "synthetic_match.mp4"
+            output_dir = root / "results"
+
+            width, height, source_fps, seconds = 320, 240, 30, 5
+            writer = cv2.VideoWriter(
+                str(video_path),
+                cv2.VideoWriter_fourcc(*"mp4v"),
+                source_fps,
+                (width, height),
+            )
+            self.assertTrue(writer.isOpened(), "OpenCV MP4 writer is unavailable in this environment")
+            for frame_index in range(source_fps * seconds):
+                frame = np.zeros((height, width, 3), dtype=np.uint8)
+                cv2.rectangle(frame, (40, 20), (280, 220), (40, 120, 40), 2)
+                cv2.line(frame, (160, 20), (160, 220), (220, 220, 220), 1)
+                cv2.putText(frame, str(frame_index), (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+                writer.write(frame)
+            writer.release()
+
+            court_points = [(40, 220), (280, 220), (240, 20), (80, 20)]
+            with patch("rallyiq.pipeline.YoloDetector", FakeDetector):
+                result = run_analysis(
+                    video_path=video_path,
+                    court_points=court_points,
+                    output_dir=output_dir,
+                    sample_fps=4.0,
+                    confidence=0.12,
+                    device="cpu",
+                )
+
+            self.assertEqual(result["summary"]["analyzed_frames"], 20)
+            self.assertGreater(result["summary"]["ball_detection_rate"], 0.0)
+            self.assertLess(result["summary"]["ball_detection_rate"], 1.0)
+            self.assertGreater(result["summary"]["players_tracked"], 0)
+            self.assertGreater(result["summary"]["candidate_shot_events"], 0)
+            self.assertTrue(result["annotated_video"].exists())
+            self.assertTrue(result["events_csv"].exists())
+            self.assertTrue(result["tracks_csv"].exists())
+            self.assertTrue(result["summary_json"].exists())
+            self.assertGreater(len(result["tracks"]), 0)
+            ball_rows = result["tracks"][result["tracks"].object_type == "ball"]
+            self.assertEqual(len(ball_rows), result["summary"]["analyzed_frames"])
+            self.assertTrue(ball_rows.pixel_x.isna().any(), "Missed detections should be explicit NaN rows")
+            self.assertIn("decision_score", result["events"].columns)
+
+            annotated = cv2.VideoCapture(str(result["annotated_video"]))
+            ok, frame = annotated.read()
+            annotated.release()
+            self.assertTrue(ok, "Annotated output video could not be decoded")
+            self.assertEqual(frame.shape[:2], (height, width))
+
+
+if __name__ == "__main__":
+    unittest.main()
