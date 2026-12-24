@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import pandas as pd
 
-from .court import CourtMapper
+from .court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
 from .decision_model import apply_decision_scores
 from .detection import YoloDetector
 from .events import build_track_table, extract_shot_events
@@ -40,6 +40,41 @@ def _draw_overlay(frame, players, ball, court_points, trails):
         cv2.circle(canvas, (int(ball[0]), int(ball[1])), 7, (0, 0, 255), -1)
         cv2.circle(canvas, (int(ball[0]), int(ball[1])), 11, (255, 255, 255), 1)
     return canvas
+
+
+
+def _filter_singles_player_detections(
+    detections,
+    court: CourtMapper,
+    max_players: int = 2,
+    sideline_margin_m: float = 0.8,
+    baseline_margin_m: float = 2.0,
+):
+    """Keep the largest person detections whose feet project near the singles court.
+
+    COCO person detection also finds ball kids, officials, and spectators. Filtering
+    in calibrated court coordinates removes most off-court people before tracking.
+    The baseline margin allows players to stand just behind the baseline at serve.
+    This is for singles-court analysis; doubles requires a different player model.
+    """
+    candidates = []
+    for detection in detections:
+        mapped = court.to_court(detection.foot)
+        if mapped is None:
+            continue
+        x, y = mapped
+        if not (
+            -sideline_margin_m <= x <= COURT_WIDTH_M + sideline_margin_m
+            and -baseline_margin_m <= y <= COURT_LENGTH_M + baseline_margin_m
+        ):
+            continue
+        area = max(1.0, detection.x2 - detection.x1) * max(1.0, detection.y2 - detection.y1)
+        candidates.append((area, detection))
+
+    # A singles point has two active players. Keeping at most two on-court people
+    # prevents sideline personnel from creating spurious player identities.
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [detection for _, detection in candidates[:max_players]]
 
 
 def run_analysis(
@@ -85,6 +120,8 @@ def run_analysis(
     frame_index = 0
     next_sample_time = 0.0
     analyzed = 0
+    raw_person_detections = 0
+    retained_person_detections = 0
     court_pixels = court.image_points
 
     try:
@@ -99,6 +136,9 @@ def run_analysis(
             next_sample_time += 1.0 / sample_fps
 
             people, balls = detector.detect(frame)
+            raw_person_detections += len(people)
+            people = _filter_singles_player_detections(people, court)
+            retained_person_detections += len(people)
             player_state = player_tracker.update(people, diagonal)
             ball_state = ball_tracker.update(balls, diagonal)
             record = {
@@ -141,6 +181,9 @@ def run_analysis(
         "source_frames": int(total_frames),
         "analyzed_frames": len(frames),
         "players_tracked": len(player_ids),
+        "max_simultaneous_player_tracks": max((len(frame["players"]) for frame in frames), default=0),
+        "raw_person_detections": int(raw_person_detections),
+        "retained_person_detections": int(retained_person_detections),
         "ball_detection_rate": round(ball_frames / len(frames), 4),
         "candidate_shot_events": int(len(events)),
         "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
