@@ -66,7 +66,7 @@ class PlayerTracker:
     def _set_track(self, track_id: int, detection: BoxDetection) -> None:
         previous = self.tracks.get(track_id)
         center = detection.center
-        if previous is None:
+        if previous is None or "center" not in previous:
             velocity = (0.0, 0.0)
         else:
             elapsed = previous.get("missed", 0) + 1
