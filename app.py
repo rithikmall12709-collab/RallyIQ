@@ -197,6 +197,15 @@ if not ok:
     st.stop()
 
 st.caption(f"{uploaded.name} · {width} × {height} · {source_fps:.1f} FPS · {duration:.1f} seconds")
+
+with st.expander("Privacy and temporary files"):
+    st.write("Your upload and generated files are held in temporary storage for this session. Delete them at any time, including before running analysis.")
+    st.button(
+        "Delete my video and analysis files",
+        key=f"delete_{session_key}",
+        on_click=delete_session_files,
+        args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
+    )
 st.subheader("1. Calibrate the court")
 st.write(
     "Enter the pixel coordinates of the **four singles-court corners** shown in the preview. "
@@ -385,15 +394,6 @@ if result:
             except Exception as exc:
                 st.error(f"Could not read coach ratings: {exc}")
 
-    st.divider()
-    with st.expander("Privacy and temporary files"):
-        st.write("Your upload and generated files are held in temporary storage for this session. Use the button below to delete this session's video and analysis outputs immediately.")
-        st.button(
-            "Delete my video and analysis files",
-            key=f"delete_{session_key}",
-            on_click=delete_session_files,
-            args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
-        )
 
 st.divider()
 st.caption("RallyIQ v0.1 · Research prototype. No automatic winner detection, reliable shot classification, spin estimation, or calibrated decision-quality prediction is claimed.")
