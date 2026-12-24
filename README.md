@@ -38,6 +38,31 @@ flowchart TD
 - **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
 - **Exports:** annotated sampled-frame MP4, event CSV, track CSV, and JSON summary.
 
+
+## First public-footage benchmark (2026-12-24)
+
+RallyIQ ran end-to-end on the public RacketVision sample `match100_000.mp4` using CPU inference, sampled at 6.25 FPS from a 25 FPS, 1920×1080 source. The GitHub Actions job downloaded the video and labels, ran YOLO inference, produced annotated video/CSV/JSON outputs, and evaluated the ball coordinates against the supplied annotations.
+
+| Metric | Result |
+|---|---:|
+| Source frames | 250 |
+| Sampled frames | 63 |
+| Sampled frames with aligned annotation | 38 |
+| Skipped frames without a nearby label | 25 |
+| True positives | 8 |
+| False positives | 4 |
+| False negatives | 30 |
+| Precision | 0.6667 |
+| Recall | 0.2105 |
+| F1 | 0.3200 |
+| Mean localization error on matched detections | 8.887 px |
+| Candidate shot events | 6 |
+| Player tracks created | 21 |
+
+**Interpretation:** The general-purpose detector found relatively few annotated ball positions (21.1% recall at the chosen 30-pixel tolerance), although two-thirds of its returned detections matched within tolerance. The 8.887-pixel localization error is conditional on the eight true-positive matches; it does not describe missed frames. The 21 player tracks for a two-player clip also indicates identity fragmentation in the current lightweight tracker. Six shot events are candidates, not manually verified contacts.
+
+This is a first baseline on one short clip, not a representative benchmark or evidence of coaching-grade performance. Improve recall and tracking continuity, then evaluate across multiple clips, camera angles, and lighting conditions. The full run and seven-day downloadable artifacts are available in [GitHub Actions run 51533969408](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51533969408).
+
 ## Important limitations
 
 The general-purpose COCO sports-ball class is not a tennis-specific detector. Ball recall will vary substantially with camera angle, resolution, lighting, blur, and occlusion. The tracker is a lightweight association heuristic, not a learned multi-object tracker. Player IDs can switch after missed detections or large movement.
