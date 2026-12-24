@@ -37,6 +37,19 @@ UPLOAD_ROOT = TEMP_ROOT / "rallyiq_uploads"
 RESULT_ROOT = TEMP_ROOT / "rallyiq_results"
 
 
+def delete_session_files(video_path: str, result_dir: str, result_state_key: str) -> None:
+    """Delete the current session's upload and generated analysis files."""
+    try:
+        Path(video_path).unlink(missing_ok=True)
+        shutil.rmtree(result_dir, ignore_errors=True)
+        st.session_state.pop(result_state_key, None)
+        st.session_state.pop("rallyiq_upload_video", None)
+        st.session_state["rallyiq_deletion_complete"] = True
+        st.session_state.pop("rallyiq_deletion_error", None)
+    except OSError as exc:
+        st.session_state["rallyiq_deletion_error"] = str(exc)
+
+
 def cleanup_stale_files(directory: Path, max_age_seconds: int = 3600) -> None:
     """Remove RallyIQ temporary files older than one hour."""
     if not directory.exists():
@@ -134,7 +147,13 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
     return fig
 
 
+deletion_complete = st.session_state.pop("rallyiq_deletion_complete", False)
+deletion_error = st.session_state.pop("rallyiq_deletion_error", None)
 uploaded = st.file_uploader("Upload match footage", type=["mp4", "mov", "avi", "mkv", "m4v"], key="rallyiq_upload_video")
+if deletion_complete:
+    st.success("This session's video and analysis files were deleted.")
+if deletion_error:
+    st.error(f"Could not delete temporary files: {deletion_error}")
 if uploaded is None:
     st.info("Start with a stable, elevated camera angle where both singles sidelines and baselines are visible.")
     st.markdown(
@@ -369,16 +388,12 @@ if result:
     st.divider()
     with st.expander("Privacy and temporary files"):
         st.write("Your upload and generated files are held in temporary storage for this session. Use the button below to delete this session's video and analysis outputs immediately.")
-        if st.button("Delete my video and analysis files", key=f"delete_{session_key}"):
-            try:
-                video_path.unlink(missing_ok=True)
-                shutil.rmtree(RESULT_ROOT / session_key, ignore_errors=True)
-                st.session_state.pop(f"rallyiq_result_{session_key}", None)
-                st.session_state.pop("rallyiq_upload_video", None)
-                st.success("This session's video and analysis files were deleted.")
-                st.rerun()
-            except OSError as exc:
-                st.error(f"Could not delete temporary files: {exc}")
+        st.button(
+            "Delete my video and analysis files",
+            key=f"delete_{session_key}",
+            on_click=delete_session_files,
+            args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
+        )
 
 st.divider()
 st.caption("RallyIQ v0.1 · Research prototype. No automatic winner detection, reliable shot classification, spin estimation, or calibrated decision-quality prediction is claimed.")
