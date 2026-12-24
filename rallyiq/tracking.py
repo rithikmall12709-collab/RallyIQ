@@ -9,7 +9,7 @@ from .detection import BoxDetection
 class PlayerTracker:
     """Greedy distance-based tracking; IDs are local to one video."""
 
-    def __init__(self, max_missed: int = 12) -> None:
+    def __init__(self, max_missed: int = 24) -> None:
         self.max_missed = max_missed
         self.next_id = 1
         self.tracks: dict[int, dict] = {}
@@ -19,10 +19,14 @@ class PlayerTracker:
         pairs: list[tuple[float, int, int]] = []
         active_ids = list(self.tracks)
         for track_id in active_ids:
-            old = self.tracks[track_id]["center"]
+            track = self.tracks[track_id]
+            old = track["center"]
+            velocity = track.get("velocity", (0.0, 0.0))
+            elapsed = track.get("missed", 0) + 1
+            predicted = (old[0] + velocity[0] * elapsed, old[1] + velocity[1] * elapsed)
             for det_index, det in enumerate(detections):
                 new = det.center
-                distance = math.dist(old, new)
+                distance = math.dist(predicted, new)
                 if distance <= gate:
                     pairs.append((distance, track_id, det_index))
 
@@ -60,10 +64,26 @@ class PlayerTracker:
         }
 
     def _set_track(self, track_id: int, detection: BoxDetection) -> None:
+        previous = self.tracks.get(track_id)
+        center = detection.center
+        if previous is None:
+            velocity = (0.0, 0.0)
+        else:
+            elapsed = previous.get("missed", 0) + 1
+            measured = (
+                (center[0] - previous["center"][0]) / elapsed,
+                (center[1] - previous["center"][1]) / elapsed,
+            )
+            old_velocity = previous.get("velocity", (0.0, 0.0))
+            velocity = (
+                0.5 * old_velocity[0] + 0.5 * measured[0],
+                0.5 * old_velocity[1] + 0.5 * measured[1],
+            )
         self.tracks[track_id] = {
             "bbox": (detection.x1, detection.y1, detection.x2, detection.y2),
-            "center": detection.center,
+            "center": center,
             "foot": detection.foot,
+            "velocity": velocity,
             "missed": 0,
         }
 
