@@ -3,6 +3,9 @@ import unittest
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
 from rallyiq.decision_model import baseline_decision_score
 from rallyiq.events import extract_shot_events
+from rallyiq.detection import BoxDetection
+from rallyiq.pipeline import _filter_singles_player_detections
+from rallyiq.tracking import PlayerTracker
 
 
 class RallyIQCoreTests(unittest.TestCase):
@@ -35,6 +38,29 @@ class RallyIQCoreTests(unittest.TestCase):
         self.assertGreaterEqual(len(events), 1)
         self.assertIn("baseline_score", events.columns)
         self.assertIn("target_estimated", events.columns)
+
+    def test_singles_filter_removes_people_outside_the_court(self):
+        mapper = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
+        detections = [
+            BoxDetection(455, 700, 545, 875, 0.95, 0),  # near player
+            BoxDetection(455, 180, 545, 355, 0.93, 0),  # far player
+            BoxDetection(0, 430, 70, 610, 0.99, 0),    # sideline official
+            BoxDetection(850, 430, 930, 610, 0.99, 0), # spectator / sideline
+        ]
+        filtered = _filter_singles_player_detections(detections, mapper)
+        self.assertEqual(len(filtered), 2)
+        self.assertEqual({round(det.confidence, 2) for det in filtered}, {0.93, 0.95})
+
+    def test_player_tracker_uses_velocity_after_a_missed_frame(self):
+        tracker = PlayerTracker(max_missed=3)
+        first = BoxDetection(80, 80, 120, 180, 0.9, 0)
+        second = BoxDetection(100, 80, 140, 180, 0.9, 0)
+        third = BoxDetection(140, 80, 180, 180, 0.9, 0)
+        tracker.update([first], 500.0)
+        tracker.update([second], 500.0)
+        tracker.update([], 500.0)
+        state = tracker.update([third], 500.0)
+        self.assertEqual(list(state.keys()), [1])
 
 
 if __name__ == "__main__":
