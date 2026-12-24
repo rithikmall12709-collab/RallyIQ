@@ -64,7 +64,7 @@ jobs:
 
           # This broad image-boundary calibration is only a placeholder for the
           # benchmark; tactical court coordinates are not evaluated in this run.
-          # Manually estimated singles-court corners for the sample broadcast
+          # Manually estimated singles-court corners for the sample broadcast (rev 2)
           # view (near-left, near-right, far-right, far-left), scaled to the
           # actual decoded frame dimensions. Recalibrate for other camera views.
           court_points = [
