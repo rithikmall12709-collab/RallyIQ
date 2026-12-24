@@ -64,11 +64,14 @@ jobs:
 
           # This broad image-boundary calibration is only a placeholder for the
           # benchmark; tactical court coordinates are not evaluated in this run.
+          # Manually estimated singles-court corners for the sample broadcast
+          # view (near-left, near-right, far-right, far-left), scaled to the
+          # actual decoded frame dimensions. Recalibrate for other camera views.
           court_points = [
-              [0, height - 1],
-              [width - 1, height - 1],
-              [width - 1, 0],
-              [0, 0],
+              [0.218 * width, 0.787 * height],
+              [0.765 * width, 0.787 * height],
+              [0.642 * width, 0.292 * height],
+              [0.303 * width, 0.292 * height],
           ]
           # RacketVision labels this rally approximately every four source frames.
           # Sampling at fps/4 and allowing one-frame label tolerance aligns samples.
