@@ -28,6 +28,8 @@ jobs:
           mkdir -p /tmp/rallyiq-extract
           unzip -oq /tmp/rallyiq.zip -d /tmp/rallyiq-extract
           cp -a /tmp/rallyiq-extract/rallyiq/. .
+          # The connected GitHub App cannot create additional Actions workflows.
+          rm -f .github/workflows/tests.yml
           rm -f rallyiq_bundle.part-*
           python -m py_compile app.py evaluate_ball_tracking.py train_decision_model.py
           git config user.name "github-actions[bot]"
