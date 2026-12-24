@@ -11,6 +11,17 @@ This repository is structured for Streamlit Community Cloud. The app entry point
 5. Deploy. Streamlit installs `requirements.txt` and launches the app.
 6. Open the generated public URL in a private/incognito browser window and run the smoke test below.
 
+## Publish the static portfolio page
+
+The repository also contains a self-contained portfolio page at `docs/index.html`.
+
+1. Open the repository on GitHub and select **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Choose branch `main` and folder `/docs`, then save.
+4. GitHub Pages will publish the project page at `https://rithikmall12709-collab.github.io/RallyIQ/` once the first deployment completes.
+
+This static portfolio page is separate from the Streamlit app. The Streamlit app still needs its own Community Cloud deployment.
+
 ## Smoke test
 
 - Open the landing screen.
