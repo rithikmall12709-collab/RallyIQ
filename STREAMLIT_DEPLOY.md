@@ -14,7 +14,7 @@ This repository is structured for Streamlit Community Cloud. The app entry point
 ## Smoke test
 
 - Open the landing screen.
-- Upload an MP4 clip of no more than 50 MB and 90 seconds.
+- Upload an MP4 clip of no more than 50 MB and 45 seconds.
 - Verify that the preview and coordinate grid render.
 - Enter the four singles-court corners in near-left, near-right, far-right, far-left order.
 - Confirm that the green outline follows the singles-court lines.
