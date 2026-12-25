@@ -15,6 +15,19 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 [Model card and provenance](MODEL_CARD.md) · [Training and evaluation guide](TRAINING.md)
 
+## Run RallyIQ locally (Windows)
+
+1. Open the [RallyIQ repository](https://github.com/rithikmall12709-collab/RallyIQ), select **Code → Download ZIP**, and extract the folder.
+2. Install Python 3.14 with the Python launcher. From PowerShell, run `winget install --id Python.Python.3.14 --exact` if it is not already installed.
+3. Open the extracted `RallyIQ` folder and double-click **`Open_RallyIQ.bat`**.
+4. On first launch, RallyIQ creates its local `.venv-3.14` environment and installs the packages in `requirements.txt`. Keep the terminal window open.
+5. Open **http://localhost:8501** in your browser. Upload a short MP4 (the public demo limit is 50 MB and 45 seconds), confirm the court outline, then run analysis. Start with CPU and 8–12 FPS.
+6. To stop RallyIQ, return to the terminal window and press **Ctrl+C**. Later launches use the same `Open_RallyIQ.bat` shortcut and skip dependency installation when requirements have not changed.
+
+For the experimental local webcam monitor, launch the main app once to create the environment, then double-click **`Open_RallyIQ_Live.bat`**. It opens a separate OpenCV window; press **Q** or **Esc** to close it. The live monitor is experimental and does not yet provide the full match-review workflow.
+
+**There is no hosted live app yet.** `http://localhost:8501` works only on the computer running RallyIQ. The Streamlit deployment guide is separate: [STREAMLIT_DEPLOY.md](STREAMLIT_DEPLOY.md).
+
 ## Current computer-vision capabilities
 
 - **Automatic court registration:** first tries an optional trained 14-landmark ResNet-18 heatmap model, then falls back to multi-frame OpenCV line-family geometry. Both report uncalibrated evidence scores; the app requires the user to visually confirm every court outline before analysis. The learned model can be trained on the public 8,841-image court-keypoint dataset using `scripts/train_court_keypoints.py`.
@@ -44,7 +57,7 @@ The default SQLite database is stored under `data/`, which is ignored by Git. Pr
 
 ```mermaid
 flowchart TD
-    A[Match video] --> B[Source-frame ball inference]
+    A[Match video] --> B[Selected-timestamp ball inference]
     A --> C[Sampled player frames]
     B --> D[TrackNetV3 optional / YOLO fallback]
     C --> E[YOLO player tracking + optional body pose]
