@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import math
 
+from .court_keypoints import CourtKeypointDetector, court_quad_from_keypoints
+
 import cv2
 import numpy as np
 
@@ -229,7 +231,7 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     )
 
 
-def detect_court_in_video(video_path: str | Path, max_frames: int = 9) -> CourtDetection | None:
+def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_checkpoint: str | Path | None = None) -> CourtDetection | None:
     """Sample a fixed-camera clip and select a temporally consistent court fit."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -240,17 +242,33 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9) -> CourtD
         return None
     indices = np.linspace(0, max(0, total - 1), min(max_frames, total), dtype=int)
     candidates = []
+    checkpoint = Path(keypoint_checkpoint) if keypoint_checkpoint else Path(__file__).resolve().parent.parent / "models" / "court_keypoints" / "court_keypoints_best.pt"
+    keypoint_detector = CourtKeypointDetector(checkpoint) if checkpoint.exists() else None
+    learned_candidates = []
     try:
         for index in np.unique(indices):
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
             ok, frame = cap.read()
             if not ok:
                 continue
+            if keypoint_detector is not None:
+                keypoints, keypoint_scores = keypoint_detector.predict(frame)
+                quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
+                if quad is not None:
+                    corner_confidence = float(np.mean(keypoint_scores[[4, 5, 6, 7]]))
+                    learned_candidates.append(CourtDetection(
+                        points=quad,
+                        confidence=float(np.clip(corner_confidence, 0.0, 0.99)),
+                        method="ResNet-18 14-point court keypoints",
+                        diagnostics={"keypoints_detected": 14, "corner_keypoint_confidence": round(corner_confidence, 4)},
+                    ))
             result = detect_court_in_frame(frame)
             if result is not None:
                 candidates.append(result)
     finally:
         cap.release()
+    if learned_candidates:
+        candidates = learned_candidates
     if not candidates:
         return None
 
@@ -266,4 +284,5 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9) -> CourtD
             best.diagnostics["temporal_frames_averaged"] = len(aligned)
             best.diagnostics["median_corner_spread_px"] = round(spread, 2)
     best.diagnostics["frames_with_detection"] = len(candidates)
+    best.diagnostics["learned_keypoint_model"] = best.method.startswith("ResNet-18")
     return best
