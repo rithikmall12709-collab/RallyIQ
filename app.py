@@ -638,7 +638,7 @@ canvas_result = st_canvas(
     fill_color="#FFFFFF",
     update_streamlit=True,
     initial_drawing=editor_drawing,
-    key=f"court_drag_editor_{session_key}_{st.session_state[court_editor_revision_key]}",
+    key=f"court_drag_editor_{session_key}_{preview_token}_{st.session_state[court_editor_revision_key]}",
     max_display_height=780,
 )
 dragged_points = extract_court_editor_points(

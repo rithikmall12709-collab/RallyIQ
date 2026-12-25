@@ -6,4 +6,4 @@ opencv-python-headless>=4.9,<5.0
 joblib>=1.4,<2.0
 streamlit>=1.53,<2.0
 plotly>=5.24,<7.0
-streamlit-drawable-canvas>=0.10,<0.14
+streamlit-drawable-canvas==0.13.0
