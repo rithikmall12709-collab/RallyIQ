@@ -536,6 +536,18 @@ if result:
                     text=interpolated_points.timestamp_s.map(lambda value: f"{value:.3f}s"),
                     hovertemplate="%{text}<br>interpolated<extra></extra>",
                 ))
+            trajectory_changes = result.get("trajectory_events", pd.DataFrame())
+            if not trajectory_changes.empty:
+                path_fig.add_trace(go.Scatter(
+                    x=trajectory_changes.pixel_x,
+                    y=trajectory_changes.pixel_y,
+                    mode="markers",
+                    name="Trajectory-change candidates",
+                    marker=dict(size=11, symbol="x", color="#ff7f6e", line=dict(width=2)),
+                    text=trajectory_changes.event_label,
+                    customdata=trajectory_changes.direction_change_deg,
+                    hovertemplate="%{text}<br>direction change=%{customdata:.1f}°<extra></extra>",
+                ))
             forecast = result.get("trajectory_forecast")
             if forecast and forecast.get("points"):
                 last_x = float(observed_points.iloc[-1].smoothed_x)
