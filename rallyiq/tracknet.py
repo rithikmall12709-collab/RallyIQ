@@ -96,12 +96,17 @@ class TrackNetBallDetector:
                 return torch.sigmoid(self.predictor(x))[:, -1:, :, :]
 
         self.model = TrackNet()
-        # Prefer the restricted weights-only loader: the upstream .pth file is
-        # a PyTorch serialization artifact and should not execute arbitrary code.
         try:
-            checkpoint_data = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
-        except TypeError:
-            checkpoint_data = torch.load(str(checkpoint), map_location="cpu")
+            from mmengine.logging.history_buffer import HistoryBuffer
+        except ImportError as exc:
+            raise RuntimeError("The official RacketVision checkpoint stores MMEngine HistoryBuffer metadata. Install mmengine>=0.10.7 to load it safely.") from exc
+        # Allowlist only the known metadata class and retain weights_only=True.
+        # Do not fall back to unrestricted pickle loading.
+        try:
+            with torch.serialization.safe_globals([HistoryBuffer]):
+                checkpoint_data = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
+        except TypeError as exc:
+            raise RuntimeError("This PyTorch version does not support safe weights-only checkpoint loading. Upgrade PyTorch before using TrackNetV3.") from exc
         if isinstance(checkpoint_data, dict) and "state_dict" in checkpoint_data:
             checkpoint_data = checkpoint_data["state_dict"]
         if not isinstance(checkpoint_data, dict):
