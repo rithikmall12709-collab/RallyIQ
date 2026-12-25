@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from rallyiq.court_detection import _baseline_geometry_metrics, _intersect, _line_model, detect_court_in_frame
-from rallyiq.court_keypoints import court_quad_from_keypoints
+from rallyiq.court_keypoints import court_quad_from_keypoints, load_court_checkpoint_safely
 
 
 class CourtDetectionTests(unittest.TestCase):
@@ -128,6 +128,38 @@ class CourtDetectionTests(unittest.TestCase):
         self.assertFalse(metrics["plausible"])
         self.assertFalse(metrics["centered_enough"])
         self.assertGreater(metrics["center_offset_ratio"], 0.18)
+
+
+    def test_court_checkpoint_loader_uses_weights_only(self):
+        class SafeTorch:
+            def __init__(self):
+                self.calls = []
+
+            def load(self, path, map_location=None, weights_only=None):
+                self.calls.append((path, map_location, weights_only))
+                return {"state_dict": {"weight": np.zeros((1,), dtype=np.float32)}}
+
+        torch = SafeTorch()
+        result = load_court_checkpoint_safely(torch, "court.pt")
+        self.assertIn("state_dict", result)
+        self.assertEqual(torch.calls, [("court.pt", "cpu", True)])
+
+    def test_court_checkpoint_loader_never_retries_unrestricted(self):
+        class OldTorch:
+            def __init__(self):
+                self.calls = 0
+
+            def load(self, path, map_location=None, weights_only=None):
+                self.calls += 1
+                self.asserted_weights_only = weights_only
+                raise TypeError("weights_only is unsupported")
+
+        torch = OldTorch()
+        with self.assertRaisesRegex(RuntimeError, "safe weights-only"):
+            load_court_checkpoint_safely(torch, "court.pt")
+        self.assertEqual(torch.calls, 1)
+        self.assertTrue(torch.asserted_weights_only)
+
 
 
 if __name__ == "__main__":
