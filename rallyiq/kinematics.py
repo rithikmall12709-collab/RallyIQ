@@ -27,11 +27,17 @@ def _interpolate_short_gaps(
     indices = np.flatnonzero(observed)
     for first, second in zip(indices, indices[1:]):
         gap = second - first - 1
-        elapsed_ok = (
-            times is None
-            or max_gap_seconds is None
-            or float(times[second] - times[first]) <= max_gap_seconds
-        )
+        elapsed_ok = True
+        if times is not None:
+            gap_times = np.asarray(times[first:second + 1], dtype=float)
+            elapsed_ok = bool(
+                np.isfinite(gap_times).all()
+                and np.all(np.diff(gap_times) > 0)
+                and (
+                    max_gap_seconds is None
+                    or float(gap_times[-1] - gap_times[0]) <= max_gap_seconds
+                )
+            )
         if 0 < gap <= max_gap_frames and elapsed_ok:
             for index in range(first + 1, second):
                 fraction = (index - first) / (second - first)
@@ -47,6 +53,7 @@ def _time_contiguous_segments(
     max_gap_seconds: float,
 ):
     """Group valid samples by elapsed time rather than adjacent source indices."""
+    valid = np.asarray(valid, dtype=bool) & np.isfinite(times)
     indices = np.flatnonzero(valid)
     if len(indices) == 0:
         return []
