@@ -21,6 +21,14 @@ class RallyIQCoreTests(unittest.TestCase):
         self.assertAlmostEqual(far_right[0], COURT_WIDTH_M, places=2)
         self.assertAlmostEqual(far_right[1], COURT_LENGTH_M, places=2)
 
+    def test_court_mapper_rejects_crossed_corner_order(self):
+        with self.assertRaisesRegex(ValueError, "convex quadrilateral"):
+            CourtMapper([(100, 900), (700, 100), (900, 900), (300, 100)])
+
+    def test_court_mapper_rejects_duplicate_or_collapsed_corners(self):
+        with self.assertRaisesRegex(ValueError, "area is too small|too close together"):
+            CourtMapper([(100, 900), (100, 900), (700, 100), (300, 100)])
+
     def test_baseline_score_bounds(self):
         score = baseline_decision_score(80, 70, 60)
         self.assertGreaterEqual(score, 0)
