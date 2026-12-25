@@ -8,6 +8,10 @@ on:
       - ".github/workflows/tracknet-benchmark.yml"
       - "rallyiq/tracknet.py"
       - "rallyiq/pipeline.py"
+      - "rallyiq/court_detection.py"
+      - "rallyiq/court_keypoints.py"
+      - "evaluate_court_registration.py"
+      - "benchmarks/racketvision_match100_court_reference.json"
       - "evaluate_ball_tracking.py"
 
 permissions:
