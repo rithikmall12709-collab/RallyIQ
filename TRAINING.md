@@ -48,12 +48,12 @@ That command downloads the official pretrained checkpoint; it is not the same as
 
 ## Train a short-horizon ball trajectory predictor
 
-RallyIQ includes an optional ball-only LSTM forecaster. It learns the next five image-space ball positions from the preceding 20 source-frame ball observations. Training uses RacketVision's match-level `info/train.json` and `info/val.json` splits and never opens `info/test.json`.
+RallyIQ includes an optional ball-only LSTM forecaster. It learns the next five image-space ball positions from 20 consecutive source-frame observations. Training uses RacketVision's match-level `info/train.json` and `info/val.json` splits and never opens `info/test.json`. Each checkpoint records the source-frame cadence used during training (`training_fps`, 25 FPS by default; configurable with `--training-fps`). The app enables the forecast only when the selected ball-observation rate is within 10% of that training cadence; lower-rate clips still get ball tracking and kinematics, but not an LSTM forecast.
 
 After downloading the public RacketVision tennis subset, run:
 
 ```powershell
-python scripts/train_trajectory_predictor.py --data-dir data/racketvision --epochs 50 --batch-size 256
+python scripts/train_trajectory_predictor.py --data-dir data/racketvision --epochs 50 --batch-size 256 --training-fps 25
 ```
 
 Or download the tennis subset and train in one step:
@@ -85,7 +85,7 @@ Training is user-triggered, never automatic. The artifact is stored under `model
 Private models are not shared across users, and coach labels are not used to retrain the shared YOLO or TrackNet vision models. Keep `RALLYIQ_DB_PATH` and `RALLYIQ_PERSONAL_MODEL_DIR` on persistent, access-controlled storage if the app is hosted.
 ## Inference modes and performance
 
-The uploaded-video pipeline performs an offline TrackNet pass at the exact frame indices selected by the user's analysis rate. It decodes all intervening source frames to preserve four consecutive frames of temporal context, but runs the model only for the selected output indices. A 6.25 FPS analysis rate on a 25 FPS source therefore requests roughly one-quarter as many model calls as full-source inference. Unsampled frames remain missing; only short gaps are eligible for explicitly tagged interpolation. The pipeline then reopens the video for sampled player detection, optional pose, track construction, and annotated replay generation.
+The uploaded-video pipeline performs an offline TrackNet pass at the exact frame indices selected by the user's analysis rate. It decodes all intervening source frames to preserve four consecutive frames of temporal context, but runs the model only for the selected output indices. A 6.25 FPS analysis rate on a 25 FPS source therefore requests roughly one-quarter as many model calls as full-source inference. Unsampled frames do not enter the kinematics sequence; only short gaps between selected observations are eligible for explicitly tagged interpolation. The pipeline then reopens the video for sampled player detection, optional pose, track construction, and annotated replay generation.
 
 The experimental local webcam monitor remains sequential: each current frame is evaluated from the preceding four frames. This minimizes live latency and avoids waiting for a batch to fill. For a CPU-only machine, expect the offline TrackNet pass to be slower than YOLO at the same video duration; a CUDA device is recommended for longer clips. TrackNet uses channels-last tensor layout; CUDA runs use FP16 autocast. CPU inference caps Torch intra-op threads at four by default (or the machine's reported CPU count if lower). Set `RALLYIQ_TRACKNET_CPU_THREADS=2` (or another positive integer) before launching RallyIQ to tune this on a CPU host.
 
