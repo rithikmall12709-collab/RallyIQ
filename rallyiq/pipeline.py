@@ -19,6 +19,7 @@ from .events import build_track_table, extract_shot_events
 from .tracking import BallTracker, PlayerTracker
 from .tracknet import TrackNetBallDetector, compute_median_background
 from .pose import YoloPoseEstimator, assign_poses_to_players, draw_pose_overlay, player_movement_metrics, pose_rows
+from .trajectory_predictor import BallTrajectoryPredictor
 
 
 def _draw_overlay(frame, players, ball, court_points, trails, poses=None):
@@ -258,6 +259,16 @@ def run_analysis(
         if row["observed"] and row["image_speed_px_s"] is not None
     ]
 
+    trajectory_checkpoint = Path(__file__).resolve().parent.parent / "models" / "trajectory" / "ball_lstm_best.pt"
+    trajectory_forecast = None
+    trajectory_model_error = None
+    if trajectory_checkpoint.exists():
+        try:
+            trajectory_model = BallTrajectoryPredictor(trajectory_checkpoint, device=device)
+            trajectory_forecast = trajectory_model.predict(full_ball_frames, frame_width, frame_height)
+        except Exception as exc:
+            trajectory_model_error = str(exc)
+
     player_ids = {
         player_id
         for frame in frames
@@ -294,6 +305,9 @@ def run_analysis(
         },
         "median_image_speed_px_s": round(float(np.median(speed_values)), 2) if speed_values else None,
         "maximum_image_speed_px_s": round(float(np.max(speed_values)), 2) if speed_values else None,
+        "trajectory_forecast": trajectory_forecast,
+        "trajectory_forecast_status": "available" if trajectory_forecast is not None else "unavailable",
+        "trajectory_model_error": trajectory_model_error,
         "ball_kinematics_observations": int(sum(row["observed"] for row in kinematics)),
         "ball_kinematics_interpolated": int(sum(row["interpolated"] for row in kinematics)),
         "ball_kinematics_fps": round(float(source_fps), 3) if tracknet is not None else float(sample_fps),
@@ -333,5 +347,6 @@ def run_analysis(
         "player_movement_csv": movement_path,
         "ball_kinematics_csv": kinematics_path,
         "ball_kinematics": kinematics_dataframe,
+        "trajectory_forecast": trajectory_forecast,
         "summary_json": summary_path,
     }
