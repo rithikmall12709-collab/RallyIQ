@@ -193,6 +193,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
                 "contact_distance_ratio": round(candidate["ratio"], 4),
                 "court_plane_projected_speed_mps": np.nan,
                 "baseline_score": round(baseline_score, 2) if np.isfinite(baseline_score) else np.nan,
+                "score_eligible": False,
                 "candidate_confidence": round(confidence, 3),
                 "court_projection_available": target_court is not None,
                 "projection_is_landing_point": False,
@@ -203,7 +204,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
         "event_id", "match_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
         "contact_x", "contact_y", "hitter_x", "hitter_y", "projected_court_x", "projected_court_y",
         "opponent_x", "opponent_y", "open_space_score", "depth_score", "margin_score",
-        "contact_distance_ratio", "court_plane_projected_speed_mps", "baseline_score",
+        "contact_distance_ratio", "court_plane_projected_speed_mps", "baseline_score", "score_eligible",
         "candidate_confidence", "court_projection_available", "projection_is_landing_point",
     ]
     return pd.DataFrame(rows, columns=event_columns)
