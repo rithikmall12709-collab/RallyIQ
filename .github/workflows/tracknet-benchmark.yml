@@ -106,6 +106,7 @@ jobs:
         run: |
           python - <<'PY'
           import cv2
+          import json
           from pathlib import Path
           from rallyiq.pipeline import run_analysis
           video = Path('data/match100_000_20s.mp4')
@@ -118,6 +119,7 @@ jobs:
               raise SystemExit('Invalid public sample video FPS')
           points = [[0.218*width, 0.787*height], [0.765*width, 0.787*height], [0.642*width, 0.292*height], [0.303*width, 0.292*height]]
           result = run_analysis(video, points, 'benchmark-yolo', sample_fps=fps/4, confidence=0.12, device='cpu')
+          Path('benchmark-yolo/summary.json').write_text(json.dumps(result['summary'], indent=2, default=str))
           print('YOLO summary:', result['summary'])
           PY
 
@@ -138,6 +140,7 @@ jobs:
         run: |
           python - <<'PY'
           import cv2
+          import json
           from pathlib import Path
           from rallyiq.pipeline import run_analysis
           video = Path('data/match100_000_20s.mp4')
@@ -148,6 +151,7 @@ jobs:
           cap.release()
           points = [[0.218*width, 0.787*height], [0.765*width, 0.787*height], [0.642*width, 0.292*height], [0.303*width, 0.292*height]]
           result = run_analysis(video, points, 'benchmark-tracknet', sample_fps=fps/4, confidence=0.12, device='cpu')
+          Path('benchmark-tracknet/summary.json').write_text(json.dumps(result['summary'], indent=2, default=str))
           print('TrackNet summary:', result['summary'])
           PY
 
@@ -166,7 +170,16 @@ jobs:
             echo
             for model in yolo tracknet; do
               echo "### $model"
-              if [ -f "benchmark-$model/metrics.json" ]; then cat "benchmark-$model/metrics.json"; else echo 'No metrics produced; see logs.'; fi
+              if [ -f "benchmark-$model/metrics.json" ]; then
+                echo "Detection metrics:"
+                cat "benchmark-$model/metrics.json"
+              else
+                echo 'No detection metrics produced; see logs.'
+              fi
+              if [ -f "benchmark-$model/summary.json" ]; then
+                echo "Inference runtime:"
+                python -c "import json; s=json.load(open('benchmark-$model/summary.json')); print(json.dumps(s.get('tracknet_inference', {}), indent=2))"
+              fi
               echo
             done
           } >> "$GITHUB_STEP_SUMMARY"
