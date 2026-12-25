@@ -397,7 +397,7 @@ if uploaded is None:
     )
     st.divider()
     st.markdown(
-        '<div class="coach-panel"><div class="coach-eyebrow">RallyIQ Coach · Available without video</div>'
+        '<div class="coach-panel"><div class="coach-eyebrow">RallyIQ Coach Studio · Available without video</div>'
         '<h3 style="margin:.3rem 0 0;color:#effaf5">Build your next practice week</h3>'
         '<p>Choose a development focus and generate a progressive training plan. Upload a match later to add measured movement context.</p></div>',
         unsafe_allow_html=True,
@@ -472,6 +472,7 @@ if uploaded is None:
                     st.error(f"Could not save your plan: {exc}")
         elif user_id:
             st.caption("This plan is saved to your private player account.")
+        standalone_progress_token = st.session_state.get(f"{standalone_plan_key}_saved_id") or "draft"
         for standalone_session in standalone_plan["sessions"]:
             with st.container(border=True):
                 st.markdown(f"**{standalone_session['title']}**")
@@ -479,13 +480,13 @@ if uploaded is None:
                 warm = standalone_session["warmup"]
                 st.checkbox(
                     f"{warm['name']} · {warm['minutes']} min",
-                    key=f"standalone_done_{st.session_state.get(f'{standalone_plan_key}_saved_id') or 'draft'}_{standalone_session['number']}_warm",
+                    key=f"standalone_done_{standalone_progress_token}_{standalone_session['number']}_warm",
                 )
                 st.caption(f"{warm['dose']}  \nCue: {warm['cue']}")
                 for drill_index, drill in enumerate(standalone_session["drills"]):
                     st.checkbox(
                         f"{drill['name']} · {drill['minutes']} min",
-                        key=f"standalone_done_{st.session_state.get(f'{standalone_plan_key}_saved_id') or 'draft'}_{standalone_session['number']}_{drill_index}",
+                        key=f"standalone_done_{standalone_progress_token}_{standalone_session['number']}_{drill_index}",
                     )
                     st.write(drill["setup"])
                     st.caption(f"**Dose:** {drill['dose']}  \n**Cue:** {drill['cue']}  \n**Track:** {drill['success']}")
