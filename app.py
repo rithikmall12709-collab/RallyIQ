@@ -663,10 +663,52 @@ if result:
             st.info("No sufficiently continuous, high-confidence trajectory changes were found. This layer works best with TrackNetV3 and original-frame-rate video.")
         else:
             st.dataframe(trajectory_changes, width="stretch", hide_index=True)
+            trajectory_review = trajectory_changes[["trajectory_event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "event_label"]].copy()
+            trajectory_review = trajectory_review.rename(columns={"trajectory_event_id": "event_id", "event_label": "initial_context"})
+            trajectory_review["reviewed"] = False
+            trajectory_review["corrected_shot_type"] = "unclear"
+            trajectory_review["coach_rating"] = None
+            trajectory_review["coach_note"] = ""
+            if user_id:
+                saved_trajectory_reviews = list_event_reviews(user_id, session_key)
+                saved_trajectory_by_id = {row["event_id"]: row for row in saved_trajectory_reviews}
+                for row_index, event_id in enumerate(trajectory_review["event_id"]):
+                    saved = saved_trajectory_by_id.get(event_id)
+                    if saved:
+                        trajectory_review.at[row_index, "reviewed"] = bool(saved["reviewed"])
+                        trajectory_review.at[row_index, "corrected_shot_type"] = saved["corrected_shot_type"] or "unclear"
+                        trajectory_review.at[row_index, "coach_rating"] = saved["coach_rating"]
+                        trajectory_review.at[row_index, "coach_note"] = saved["coach_note"] or ""
+            edited_trajectory_review = st.data_editor(
+                trajectory_review,
+                key=f"trajectory_review_{user_id or 'guest'}_{session_key}",
+                width="stretch",
+                hide_index=True,
+                disabled=["event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "initial_context"],
+                column_config={
+                    "reviewed": st.column_config.CheckboxColumn("Reviewed"),
+                    "corrected_shot_type": st.column_config.SelectboxColumn(
+                        "Likely cause",
+                        options=["unclear", "possible racket contact", "possible bounce", "tracking error", "not an event"],
+                    ),
+                    "coach_rating": st.column_config.NumberColumn("Confidence (1–5)", min_value=1, max_value=5, step=1),
+                    "coach_note": st.column_config.TextColumn("Coach note", max_chars=240),
+                },
+            )
+            if user_id and st.button("Save trajectory reviews privately", key=f"save_trajectory_review_{session_key}"):
+                save_event_reviews(user_id, session_key, edited_trajectory_review.to_dict(orient="records"))
+                st.success("Trajectory-change reviews saved privately.")
+                st.rerun()
             st.download_button(
                 "Download trajectory-change candidates",
                 result["trajectory_events_csv"].read_bytes(),
                 file_name="rallyiq_trajectory_change_events.csv",
+                mime="text/csv",
+            )
+            st.download_button(
+                "Download trajectory-change review labels",
+                edited_trajectory_review.to_csv(index=False).encode("utf-8"),
+                file_name="rallyiq_trajectory_change_reviews.csv",
                 mime="text/csv",
             )
         st.divider()
