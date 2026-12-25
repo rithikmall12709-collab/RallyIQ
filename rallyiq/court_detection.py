@@ -210,13 +210,47 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     # When four parallel sidelines are visible, the selected middle pair is
     # the singles court. When only two are visible, court type is ambiguous and
     # the UI explicitly asks the player to verify rather than shrinking blindly.
+    # Reject geometrically implausible baseline-camera fits. A dense cluster of
+    # unrelated arena lines can score highly under Hough support alone, so
+    # require the long court axis and projected baseline widths to be sensible.
+    edge_lengths = [
+        float(np.linalg.norm(outer[1] - outer[0])),  # near baseline
+        float(np.linalg.norm(outer[2] - outer[3])),  # far baseline
+        float(np.linalg.norm(outer[3] - outer[0])),  # left sideline
+        float(np.linalg.norm(outer[2] - outer[1])),  # right sideline
+    ]
+    near_width, far_width, left_length, right_length = edge_lengths
+    mean_baseline_width = max(1.0, (near_width + far_width) / 2.0)
+    mean_sideline_length = (left_length + right_length) / 2.0
+    side_to_baseline_ratio = mean_sideline_length / mean_baseline_width
+    baseline_width_ratio = max(near_width, far_width) / max(1.0, min(near_width, far_width))
+
+    # Full-court baseline-camera views should not look like a very tall,
+    # needle-thin quadrilateral. The tolerances intentionally favor rejection
+    # over an inaccurate automatic map.
+    if side_to_baseline_ratio < 0.10 or side_to_baseline_ratio > 2.50:
+        return None
+    if baseline_width_ratio > 3.5:
+        return None
+    if np.any(outer[:, 0] < -0.05 * width) or np.any(outer[:, 0] > 1.05 * width):
+        return None
+    if np.any(outer[:, 1] < -0.05 * height) or np.any(outer[:, 1] > 1.05 * height):
+        return None
+
     singles = outer.copy()
 
     singles /= scale
     support = sum(g["support"] for g in side_groups + base_groups)
     evidence_score = min(1.0, support / (2.4 * (width + height)))
     area_score = min(1.0, area_ratio / 0.28)
-    confidence = float(np.clip(0.18 + 0.48 * evidence_score + 0.24 * area_score, 0.0, 0.90))
+    # Geometry plausibility contributes to the evidence score, but the score
+    # remains uncalibrated and must be manually verified by the user.
+    ratio_score = float(np.exp(-abs(np.log(max(1e-6, side_to_baseline_ratio) / 0.70))))
+    confidence = float(np.clip(
+        0.14 + 0.34 * evidence_score + 0.24 * area_score + 0.18 * ratio_score,
+        0.0,
+        0.86,
+    ))
     return CourtDetection(
         points=singles,
         confidence=confidence,
@@ -225,6 +259,8 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
             "line_segments": int(len(lines)),
             "line_families": [len(families[0]), len(families[1])],
             "court_area_ratio": round(float(area_ratio), 4),
+            "side_to_baseline_ratio": round(float(side_to_baseline_ratio), 4),
+            "baseline_width_ratio": round(float(baseline_width_ratio), 4),
             "visible_parallel_sidelines": int(original_side_group_count),
             "singles_lines_explicitly_observed": bool(original_side_group_count >= 4),
         },
