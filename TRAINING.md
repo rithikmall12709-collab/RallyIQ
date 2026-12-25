@@ -48,9 +48,25 @@ That command downloads the official pretrained checkpoint; it is not the same as
 
 ## Court detection
 
-RallyIQ's new automatic court-registration fallback uses multi-frame OpenCV line-family geometry. It estimates the two sideline lines and two baselines and reports confidence/diagnostics. It is deliberately conservative: camera pans, extreme oblique views, indoor glare, ads, partial courts, doubles-only views, and heavy occlusion can defeat it. When confidence is low, use the existing manual correction controls.
+Without a trained checkpoint, automatic court registration uses multi-frame OpenCV line-family geometry. When `models/court_keypoints/court_keypoints_best.pt` exists, the learned 14-landmark detector is attempted first and the geometry detector remains the fallback. Both approaches can fail on camera pans, extreme oblique views, indoor glare, ads, partial courts, doubles-only views, and heavy occlusion. When registration evidence is weak, inspect and correct the boundaries manually.
 
-This is not a trained court-keypoint model. A separate 8,841-image tennis court-keypoint dataset is published on Hugging Face under an MIT metadata declaration, but its original source and annotation archive should be audited and normalized before adding it to the training pipeline: https://huggingface.co/datasets/Gholamreza/tennis_court_keypoints_dataset
+## Train the 14-point court-keypoint model
+
+RallyIQ includes an optional trainable court-registration model based on the public 8,841-image tennis-court keypoint dataset. Each 1280×720 image has 14 court landmarks. The publisher's Hugging Face dataset card lists MIT metadata; the dataset is approximately 7.26 GB. The original GitHub implementation does not include a license file, so retain the dataset's attribution and review the source/archive notices before redistributing any data or weights.
+
+- Dataset: https://huggingface.co/datasets/Gholamreza/tennis_court_keypoints_dataset
+- Original project and dataset description: https://github.com/yastrebksv/TennisCourtDetector
+
+With Python, PyTorch, torchvision, and a compatible GPU installed:
+
+```powershell
+python -m pip install huggingface_hub
+python scripts/train_court_keypoints.py --download --epochs 35 --batch-size 8
+```
+
+The script downloads and extracts the dataset, trains a ResNet-18 heatmap model, evaluates mean/median keypoint localization error and PCK@7 px on the provided validation split, and writes the best checkpoint to `models/court_keypoints/court_keypoints_best.pt`. Keep this separate from the optional TrackNet fine-tuning environment if your PyTorch/torchvision versions differ.
+
+When that checkpoint exists, RallyIQ will attempt learned 14-point registration on sampled video frames, require temporal agreement or a strong single-frame keypoint score, and fall back to the OpenCV line-family detector if the learned model fails or is uncertain. The confidence values are model/line evidence scores, not calibrated probabilities. Training has not been run as part of this repository update; do not assume the learned checkpoint exists until the script has completed and the validation metrics have been reviewed.
 
 ## Speed, trajectory, and spin
 
