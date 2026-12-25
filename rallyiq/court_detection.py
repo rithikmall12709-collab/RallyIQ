@@ -258,23 +258,57 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
             if not ok:
                 continue
             if keypoint_detector is not None:
-                keypoints, keypoint_scores = keypoint_detector.predict(frame)
-                quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
-                if quad is not None:
+                try:
+                    keypoints, keypoint_scores = keypoint_detector.predict(frame)
+                    quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
                     corner_confidence = float(np.mean(keypoint_scores[[4, 5, 6, 7]]))
-                    learned_candidates.append(CourtDetection(
-                        points=quad,
-                        confidence=float(np.clip(corner_confidence, 0.0, 0.99)),
-                        method="ResNet-18 14-point court keypoints",
-                        diagnostics={"keypoints_detected": 14, "corner_keypoint_confidence": round(corner_confidence, 4)},
-                    ))
+                    if quad is not None and corner_confidence >= 0.15:
+                        learned_candidates.append(
+                            CourtDetection(
+                                points=quad,
+                                confidence=float(np.clip(corner_confidence, 0.0, 0.99)),
+                                method="ResNet-18 14-point court keypoints",
+                                diagnostics={
+                                    "keypoints_detected": 14,
+                                    "corner_keypoint_score": round(corner_confidence, 4),
+                                    "score_is_calibrated_probability": False,
+                                },
+                            )
+                        )
+                except Exception as exc:
+                    keypoint_model_error = str(exc)
+                    keypoint_detector = None
+
             result = detect_court_in_frame(frame)
             if result is not None:
                 candidates.append(result)
     finally:
         cap.release()
+
+    # Prefer the learned landmark detector only when several sampled frames
+    # agree geometrically, or a single frame has unusually strong keypoint
+    # scores. Otherwise keep the independent classical line detector.
     if learned_candidates:
-        candidates = learned_candidates
+        learned_stack = np.stack([item.points for item in learned_candidates])
+        learned_median = np.median(learned_stack, axis=0)
+        learned_spread = float(
+            np.median(np.linalg.norm(learned_stack - learned_median[None, :, :], axis=2))
+        )
+        court_scale = max(
+            1.0,
+            float(np.ptp(learned_median[:, 0])),
+            float(np.ptp(learned_median[:, 1])),
+        )
+        stable_learned = (
+            len(learned_candidates) >= 3
+            and learned_spread < 0.06 * court_scale
+        )
+        strong_single = (
+            len(learned_candidates) == 1
+            and learned_candidates[0].confidence >= 0.70
+        )
+        if stable_learned or strong_single:
+            candidates = learned_candidates
     if not candidates:
         return None
 
