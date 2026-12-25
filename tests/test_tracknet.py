@@ -106,6 +106,113 @@ class TrackNetWindowTests(unittest.TestCase):
         self.assertAlmostEqual(predictions[0][2], 0.9, places=5)
         self.assertAlmostEqual(predictions[0][3], 10 * 3.75, places=4)
 
+    def test_predict_video_runs_only_selected_frames_and_keeps_original_indices(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        import cv2
+
+        class FakeTensor:
+            def __init__(self, array):
+                self.array = np.asarray(array)
+
+            def to(self, _device):
+                return self
+
+            def __getitem__(self, item):
+                return FakeTensor(self.array[item])
+
+            def float(self):
+                return self
+
+            def detach(self):
+                return self
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self.array
+
+        class FakeTorch:
+            @staticmethod
+            def from_numpy(array):
+                return FakeTensor(array)
+
+            @staticmethod
+            def inference_mode():
+                return nullcontext()
+
+        class FakeModel:
+            def __call__(self, tensor):
+                batch = tensor.array.shape[0]
+                heatmaps = np.zeros((batch, 1, 288, 512), dtype=np.float32)
+                heatmaps[:, 0, 80:90, 240:250] = 0.9
+                return FakeTensor(heatmaps)
+
+        frames = [
+            np.full((32, 64, 3), value, dtype=np.uint8)
+            for value in range(9)
+        ]
+
+        class FakeCapture:
+            def __init__(self):
+                self.index = 0
+                self.released = False
+
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                if prop == cv2.CAP_PROP_FRAME_WIDTH:
+                    return 64
+                if prop == cv2.CAP_PROP_FRAME_HEIGHT:
+                    return 32
+                if prop == cv2.CAP_PROP_FRAME_COUNT:
+                    return len(frames)
+                return 25.0
+
+            def read(self):
+                if self.index >= len(frames):
+                    return False, None
+                frame = frames[self.index]
+                self.index += 1
+                return True, frame
+
+            def release(self):
+                self.released = True
+
+        from rallyiq.tracknet import TrackNetBallDetector
+
+        detector = TrackNetBallDetector.__new__(TrackNetBallDetector)
+        detector.torch = FakeTorch
+        detector.device = "cpu"
+        detector.model = FakeModel()
+        detector.width = 512
+        detector.height = 288
+        detector.sequence = 4
+        detector.threshold = 0.5
+        capture = FakeCapture()
+        progress = []
+
+        with patch("rallyiq.tracknet.cv2.VideoCapture", return_value=capture):
+            predictions = detector.predict_video(
+                "synthetic.mp4",
+                np.zeros((32, 64, 3), dtype=np.uint8),
+                batch_size=2,
+                target_frame_indices={0, 4, 8},
+                progress_callback=lambda fraction, count: progress.append((fraction, count)),
+            )
+
+        self.assertEqual(len(predictions), 9)
+        self.assertTrue(all(predictions[index] is not None for index in (0, 4, 8)))
+        self.assertTrue(all(predictions[index] is None for index in (1, 2, 3, 5, 6, 7)))
+        self.assertTrue(capture.released)
+        self.assertEqual([count for _, count in progress], [2, 3])
+        fractions = [fraction for fraction, _ in progress]
+        self.assertEqual(fractions, sorted(fractions))
+        self.assertAlmostEqual(fractions[-1], 0.5, places=6)
+
+
 
 if __name__ == "__main__":
     unittest.main()
