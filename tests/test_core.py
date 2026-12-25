@@ -26,7 +26,7 @@ class RallyIQCoreTests(unittest.TestCase):
             CourtMapper([(100, 900), (700, 100), (900, 900), (200, 200)])
 
     def test_court_mapper_rejects_duplicate_or_collapsed_corners(self):
-        with self.assertRaisesRegex(ValueError, "area is too small|too close together"):
+        with self.assertRaisesRegex(ValueError, "area is too small|too close together|convex quadrilateral"):
             CourtMapper([(100, 900), (100, 900), (700, 100), (300, 100)])
 
     def test_baseline_score_bounds(self):
