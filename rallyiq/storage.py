@@ -301,12 +301,20 @@ def save_player_track(user_id: str, match_key: str, track_id: str, db_path: str 
         raise ValueError("Choose one of RallyIQ's detected player tracks.")
     initialize_database(db_path)
     with _connection(db_path) as connection:
-        updated = connection.execute(
+        row = connection.execute(
+            "SELECT summary_json FROM matches WHERE user_id=? AND match_key=?",
+            (user_id, match_key),
+        ).fetchone()
+        if row is None:
+            raise ValueError("This match is not saved in your account.")
+        movement = json.loads(row["summary_json"]).get("player_movement", [])
+        available_tracks = {str(item.get("track_id")) for item in movement}
+        if str(track_id) not in available_tracks:
+            raise ValueError("That player track was not detected in this match.")
+        connection.execute(
             "UPDATE matches SET self_track_id=? WHERE user_id=? AND match_key=?",
             (str(track_id), user_id, match_key),
         )
-        if updated.rowcount == 0:
-            raise ValueError("This match is not saved in your account.")
 
 
 def player_history(user_id: str, db_path: str | Path | None = None):
