@@ -606,6 +606,51 @@ if result:
         if not movement.empty:
             st.markdown("**Court-plane movement summary**")
             st.dataframe(movement, width="stretch", hide_index=True)
+            if user_id:
+                track_options = movement["track_id"].astype(str).tolist()
+                saved_track = get_player_track_choice(user_id, session_key)
+                selected_index = track_options.index(saved_track) if saved_track in track_options else 0
+                selected_self_track = st.selectbox(
+                    "Which detected player are you?",
+                    options=track_options,
+                    index=selected_index,
+                    key=f"self_track_select_{user_id}_{session_key}",
+                    help="Select the track that represents you, not your opponent. This choice personalizes only your private history.",
+                )
+                if st.button("Save my player identity for this match", key=f"save_self_track_{session_key}"):
+                    try:
+                        save_player_track(user_id, session_key, selected_self_track)
+                        st.success("Your player track is saved to your private profile.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not save your track selection: {exc}")
+                historical = player_history(user_id)
+                if historical:
+                    st.markdown("**Your private movement history**")
+                    history_frame = pd.DataFrame(historical)
+                    st.dataframe(
+                        history_frame[["created_at", "video_name", "track_id", "distance_m", "distance_m_per_min", "coverage_area_m2"]],
+                        width="stretch", hide_index=True,
+                    )
+                    if len(history_frame) >= 2:
+                        history_plot = go.Figure()
+                        history_plot.add_trace(go.Scatter(
+                            x=history_frame.created_at, y=history_frame.distance_m_per_min,
+                            mode="lines+markers", name="Your movement distance per minute",
+                            line=dict(width=2, color="#70d6a5"),
+                        ))
+                        history_plot.update_layout(
+                            height=260, margin=dict(l=8, r=8, t=16, b=8),
+                            xaxis_title="Saved match", yaxis_title="Distance per minute (m/min)",
+                            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                            font=dict(color="#d8ebe1"),
+                        )
+                        st.plotly_chart(history_plot, width="stretch")
+                    st.caption("Only matches where you explicitly selected your own player track contribute to this history. These descriptive values are not rankings or validated fitness metrics.")
+                else:
+                    st.info("Save your player track in this match to start your private development history.")
+            else:
+                st.caption("Sign in to assign your player track and build a private development history across matches.")
         else:
             st.info("No sufficiently continuous player tracks were available for movement metrics.")
         st.download_button("Download pose keypoints CSV", result["poses_csv"].read_bytes(), file_name="rallyiq_poses.csv", mime="text/csv")
