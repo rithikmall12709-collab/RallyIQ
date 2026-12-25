@@ -425,6 +425,20 @@ if result:
                     text=interpolated_points.timestamp_s.map(lambda value: f"{value:.3f}s"),
                     hovertemplate="%{text}<br>interpolated<extra></extra>",
                 ))
+            forecast = result.get("trajectory_forecast")
+            if forecast and forecast.get("points"):
+                last_x = float(observed_points.iloc[-1].smoothed_x)
+                last_y = float(observed_points.iloc[-1].smoothed_y)
+                forecast_points = forecast["points"]
+                forecast_x = [last_x] + [point["pixel_x"] for point in forecast_points]
+                forecast_y = [last_y] + [point["pixel_y"] for point in forecast_points]
+                path_fig.add_trace(go.Scatter(
+                    x=forecast_x, y=forecast_y,
+                    mode="lines+markers", name=f"Learned forecast (+{forecast['horizon_frames']} frames)",
+                    line=dict(width=3, color="#f0b56b", dash="dash"),
+                    marker=dict(size=7, color="#f0b56b", symbol="diamond"),
+                    hovertemplate="forecast x=%{x:.0f}px<br>forecast y=%{y:.0f}px<extra></extra>",
+                ))
             path_fig.update_layout(
                 height=400, margin=dict(l=12, r=12, t=20, b=10),
                 xaxis_title="Image X (pixels)", yaxis_title="Image Y (pixels)",
@@ -456,6 +470,11 @@ if result:
             columns = ["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg", "image_acceleration_px_s2"]
             st.dataframe(table_rows[columns], width="stretch", hide_index=True)
             st.caption(f"{len(observed_points):,} observed ball frames · {len(interpolated_points):,} short-gap interpolations · {summary.get('ball_kinematics_fps', 0):.1f} Hz trajectory source.")
+            if forecast and forecast.get("points"):
+                st.success(f"Learned short-horizon forecast available · {forecast['horizon_frames']} source frames ahead")
+                st.caption("The orange dashed path is a learned image-coordinate forecast, not a physics simulation or a guarantee of the ball's actual path.")
+            else:
+                st.info("No trained RallyIQ trajectory checkpoint was found, or the latest 20 source frames lacked enough continuous ball observations. Train one with scripts/train_trajectory_predictor.py.")
             st.download_button(
                 "Download source-rate ball kinematics",
                 result["ball_kinematics_csv"].read_bytes(),
