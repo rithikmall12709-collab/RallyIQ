@@ -72,7 +72,7 @@ flowchart TD
 - **Trajectory-change candidates:** use source-frame velocity direction changes to flag near-player contact candidates and unassociated vertical-reversal/bounce candidates. These are ambiguous review candidates, not confirmed hits.
 - **Player accounts and personalization:** optional account creation, scrypt password hashes, account-scoped match history and review labels. Players can identify their own track in each match; only explicitly selected self-tracks contribute to private movement history and coach-reviewed stroke profiles. Each account can also explicitly train a private Random Forest to predict its coach's historical 1–5 ratings from confirmed self-hit events. This is account-specific rating personalization, not per-user vision-model fine-tuning.
 - **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
-- **Exports:** annotated sampled-frame MP4, event CSV, all tracks, timestamped ball-observation kinematics with original source-frame IDs, pose keypoints, movement summary, and JSON summary. Optional LSTM forecasting appears only when a locally trained checkpoint exists.
+- **Exports:** annotated sampled-frame MP4, event CSV, all tracks, timestamped ball-observation kinematics with original source-frame IDs, pose keypoints, movement summary, and JSON summary. The summary's ball-observation availability is not a detector-accuracy score; use annotated precision/recall/F1 for that. Optional LSTM forecasting appears only when a locally trained checkpoint exists.
 
 
 ## Latest ball-localization comparison (2026-12-25)
