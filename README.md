@@ -35,9 +35,9 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 Accounts are optional; guest users can still analyze videos. A signed-in account can save structured match summaries and human-reviewed event labels. It can also select which detected track represents the account holder in a match. Only those selected tracks contribute to that account's movement history and private trend comparisons. The sidebar provides JSON export of account-owned structured data and a confirmed account-deletion control; neither stores nor exports original video files.
 
-The shared vision checkpoints are not retrained from uploads or feedback. Human labels are saved per account and can be deliberately exported for a future, reviewed training dataset. This release does not yet fine-tune a separate neural model for each player; personalization currently means player-specific history and baselines.
+The shared vision checkpoints are not retrained from uploads or feedback. Human labels are saved per account. Each player can explicitly train an optional private Random Forest that predicts how their coach has historically rated confirmed, self-hit events (1–5). Training requires at least 30 rated events across 3 matches, holds out whole matches, and saves the model only if its MAE beats a constant-mean baseline. The artifact is stored under a hashed user-specific directory; it is not pooled with another account and does not affect tactical decision scores. This is subjective coach-rating personalization, not a validated stroke-quality model.
 
-The default SQLite database is stored under `data/`, which is ignored by Git. For a persistent hosted deployment, configure `RALLYIQ_DB_PATH` to a protected persistent disk. Do not use the default local filesystem for account persistence on a host that discards local storage.
+The default SQLite database is stored under `data/`, which is ignored by Git. Private coach-rating artifacts default to `models/users/`, also ignored by Git. For a persistent hosted deployment, configure `RALLYIQ_DB_PATH` and `RALLYIQ_PERSONAL_MODEL_DIR` to protected persistent storage. Do not use an ephemeral local filesystem for account persistence or private model artifacts.
 
 ## System architecture
 
