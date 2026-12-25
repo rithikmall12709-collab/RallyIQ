@@ -33,6 +33,7 @@ NUMERIC_FEATURES = [
 ]
 CATEGORICAL_FEATURES = ["candidate_shot_type"]
 FEATURE_COLUMNS = NUMERIC_FEATURES + CATEGORICAL_FEATURES
+MODEL_SCHEMA_VERSION = "2026-12-25.1"
 
 
 def personal_model_directory(user_id: str, model_root: str | Path | None = None) -> Path:
@@ -204,6 +205,7 @@ def train_private_feedback_model(
         "model": final_model,
         "metadata": {
             "purpose": "predict this account's historical coach rating",
+            "model_schema_version": MODEL_SCHEMA_VERSION,
             "user_fingerprint": hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:20],
             "feature_columns": FEATURE_COLUMNS,
             "metrics": metrics,
@@ -243,6 +245,15 @@ def load_private_feedback_model(user_id: str, model_root: str | Path | None = No
     bundle = joblib.load(path)
     if not isinstance(bundle, dict) or "model" not in bundle or "metadata" not in bundle:
         raise ValueError("Private player model artifact is invalid.")
+    metadata = bundle["metadata"]
+    if metadata.get("model_schema_version") != MODEL_SCHEMA_VERSION:
+        raise ValueError(
+            "Private player model uses an older feature schema. Retrain it from your saved coach labels."
+        )
+    if metadata.get("feature_columns") != FEATURE_COLUMNS:
+        raise ValueError(
+            "Private player model feature columns do not match this RallyIQ version. Retrain it from your saved coach labels."
+        )
     expected = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:20]
     if bundle["metadata"].get("user_fingerprint") != expected:
         raise ValueError("Private player model belongs to a different account.")
