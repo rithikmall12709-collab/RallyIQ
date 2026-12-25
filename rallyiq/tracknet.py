@@ -355,11 +355,12 @@ class TrackNetBallDetector:
                         )
 
             flush_pending()
-            if progress_callback is not None and total_frames > 0:
-                progress_callback(
-                    min(0.5, 0.5 * decoded_frames / total_frames),
-                    processed_frames,
+            if progress_callback is not None:
+                fraction = (
+                    min(0.5, 0.5 * decoded_frames / total_frames)
+                    if total_frames > 0 else 0.5
                 )
+                progress_callback(fraction, processed_frames)
         finally:
             cap.release()
 
