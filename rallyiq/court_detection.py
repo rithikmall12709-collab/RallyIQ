@@ -137,12 +137,26 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     if families is None:
         return None
 
-    # The sideline family generally contains four long tracks (doubles and
-    # singles sidelines). The baseline family has two outer baselines plus
-    # shorter service lines. Choose the two inner long sidelines when visible,
-    # and the outermost baselines.
-    families.sort(key=lambda group: len(group), reverse=True)
+    # For a baseline camera, sidelines are the more vertical family and
+    # baselines/service lines are the more horizontal family. Do not infer this
+    # from the number of fragments: service-line paint often creates more
+    # horizontal groups than there are sidelines.
+    def family_verticality(group):
+        angles = []
+        for item in group:
+            for x1, y1, x2, y2 in item["segments"]:
+                angles.append(math.atan2(y2 - y1, x2 - x1) % math.pi)
+        if not angles:
+            return 0.0
+        mean_angle = 0.5 * math.atan2(
+            sum(math.sin(2 * a) for a in angles),
+            sum(math.cos(2 * a) for a in angles),
+        )
+        return abs(math.sin(mean_angle))
+
+    families.sort(key=family_verticality, reverse=True)
     side_groups, base_groups = families[0], families[1]
+    original_side_group_count = len(side_groups)
     if len(side_groups) < 2 or len(base_groups) < 2:
         return None
 
@@ -191,18 +205,10 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     near = polygon[by_y[2:]][np.argsort(polygon[by_y[2:], 0])]
     outer = np.asarray([near[0], near[1], far[1], far[0]], dtype=np.float32)
 
-    # If the detected long boundaries are doubles sidelines, inset to singles
-    # width. If the model selected existing singles lines this may under-fit;
-    # caller sees the method/confidence and can edit.
-    inset = 0.0
-    if len(families[0]) >= 4:
-        inset = 0.125
+    # When four parallel sidelines are visible, the selected middle pair is
+    # the singles court. When only two are visible, court type is ambiguous and
+    # the UI explicitly asks the player to verify rather than shrinking blindly.
     singles = outer.copy()
-    if inset:
-        singles[0] = outer[0] * (1 - inset) + outer[1] * inset
-        singles[1] = outer[1] * (1 - inset) + outer[0] * inset
-        singles[2] = outer[2] * (1 - inset) + outer[3] * inset
-        singles[3] = outer[3] * (1 - inset) + outer[2] * inset
 
     singles /= scale
     support = sum(g["support"] for g in side_groups + base_groups)
@@ -217,7 +223,8 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
             "line_segments": int(len(lines)),
             "line_families": [len(families[0]), len(families[1])],
             "court_area_ratio": round(float(area_ratio), 4),
-            "doubles_to_singles_inset_applied": bool(inset),
+            "visible_parallel_sidelines": int(original_side_group_count),
+            "singles_lines_explicitly_observed": bool(original_side_group_count >= 4),
         },
     )
 
