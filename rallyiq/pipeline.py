@@ -20,6 +20,7 @@ from .tracking import BallTracker, PlayerTracker
 from .tracknet import TrackNetBallDetector, compute_median_background
 from .pose import YoloPoseEstimator, assign_poses_to_players, draw_pose_overlay, player_movement_metrics, pose_rows
 from .trajectory_predictor import BallTrajectoryPredictor
+from .trajectory_events import extract_trajectory_change_candidates
 
 
 def _draw_overlay(frame, players, ball, court_points, trails, poses=None):
@@ -237,6 +238,9 @@ def run_analysis(
     tracks = build_track_table(frames, court)
     kinematics = ball_kinematics(full_ball_frames)
     kinematics_dataframe = pd.DataFrame(kinematics)
+    trajectory_events = extract_trajectory_change_candidates(
+        kinematics, frames, frame_width, frame_height
+    )
     pose_dataframe = pd.DataFrame(
         pose_rows(frames),
         columns=["frame_index", "timestamp_s", "player_id", "keypoint", "pixel_x", "pixel_y", "confidence"],
@@ -289,6 +293,7 @@ def run_analysis(
         "retained_person_detections": int(retained_person_detections),
         "ball_detection_rate": round(ball_frames / len(frames), 4),
         "candidate_shot_events": int(len(events)),
+        "trajectory_change_candidates": int(len(trajectory_events)),
         "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
         "score_source": str(events["score_source"].iloc[0]) if not events.empty else "not available",
         "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
@@ -326,11 +331,13 @@ def run_analysis(
     pose_path = output_dir / "poses.csv"
     movement_path = output_dir / "player_movement.csv"
     kinematics_path = output_dir / "ball_kinematics.csv"
+    trajectory_events_path = output_dir / "trajectory_change_events.csv"
     events.to_csv(events_path, index=False)
     tracks.to_csv(tracks_path, index=False)
     pose_dataframe.to_csv(pose_path, index=False)
     movement_dataframe.to_csv(movement_path, index=False)
     kinematics_dataframe.to_csv(kinematics_path, index=False)
+    trajectory_events.to_csv(trajectory_events_path, index=False)
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     if progress_callback is not None:
@@ -346,6 +353,8 @@ def run_analysis(
         "poses_csv": pose_path,
         "player_movement_csv": movement_path,
         "ball_kinematics_csv": kinematics_path,
+        "trajectory_events": trajectory_events,
+        "trajectory_events_csv": trajectory_events_path,
         "ball_kinematics": kinematics_dataframe,
         "trajectory_forecast": trajectory_forecast,
         "summary_json": summary_path,
