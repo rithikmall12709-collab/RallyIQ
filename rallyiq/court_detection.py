@@ -39,7 +39,12 @@ def _line_model(segments: list[tuple[int, int, int, int]]) -> tuple[float, float
     if norm < 1e-8:
         return None
     a, b = a / norm, b / norm
-    return a, b, -(a * x0 + b * y0)
+    c = -(a * x0 + b * y0)
+    # Canonicalize the normal direction so the same infinite line has the
+    # same signed offset regardless of endpoint ordering in Hough segments.
+    if a < -1e-8 or (abs(a) <= 1e-8 and b < 0):
+        a, b, c = -a, -b, -c
+    return a, b, c
 
 
 def _intersect(first, second):
@@ -95,6 +100,8 @@ def _cluster_segments(lines: np.ndarray, width: int, height: int):
             vx, vy = x2 - x1, y2 - y1
             norm = max(1.0, math.hypot(vx, vy))
             nx, ny = -vy / norm, vx / norm
+            if nx < -1e-8 or (abs(nx) <= 1e-8 and ny < 0):
+                nx, ny = -nx, -ny
             rho = (nx * (x1 + x2) + ny * (y1 + y2)) / 2
             key = int(round(rho / max(8.0, 0.012 * min(width, height))))
             bins.setdefault(key, []).append(segment)
