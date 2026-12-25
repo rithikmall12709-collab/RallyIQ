@@ -43,6 +43,6 @@ Last updated: 2026-12-25
 ## Privacy and personalization
 
 - Account records store structured summaries, events, coach labels, and the user's selected self-player track. Original uploaded videos are not stored in the account database.
-- Each account's match history and review labels are scoped by user ID. Only explicitly selected self-tracks contribute to that account's movement history.
+- Each account's match history and review labels are scoped by user ID. Only explicitly selected self-tracks contribute to that account's movement history and private model training rows.
 - Shared checkpoints are not retrained from user uploads. There is no cross-user automatic training.
 - Local SQLite is not a production identity platform. Hosted use requires a persistent protected database path and further hardening (MFA, password reset, rate limiting, secure session lifecycle, backups, and access monitoring).
