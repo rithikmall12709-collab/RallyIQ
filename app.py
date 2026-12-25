@@ -293,9 +293,10 @@ if uploaded.size > MAX_UPLOAD_BYTES:
     st.stop()
 
 raw = uploaded.getvalue()
-file_hash = hashlib.sha1(raw).hexdigest()[:12]
+file_hash = hashlib.sha256(raw).hexdigest()
+match_key = file_hash
 session_id = st.session_state.setdefault("rallyiq_session_id", uuid.uuid4().hex[:12])
-session_key = f"{file_hash}_{session_id}"
+session_key = f"{file_hash[:16]}_{session_id}"
 video_dir = UPLOAD_ROOT
 video_dir.mkdir(parents=True, exist_ok=True)
 video_path = video_dir / f"{session_key}_{Path(uploaded.name).name}"
@@ -471,7 +472,7 @@ if result and user_id:
         try:
             save_match(
                 user_id,
-                session_key,
+                match_key,
                 uploaded.name,
                 result["summary"],
                 result["events"].to_dict(orient="records"),
@@ -620,7 +621,7 @@ if result:
             st.dataframe(movement, width="stretch", hide_index=True)
             if user_id:
                 track_options = movement["track_id"].astype(str).tolist()
-                saved_track = get_player_track_choice(user_id, session_key)
+                saved_track = get_player_track_choice(user_id, match_key)
                 selected_index = track_options.index(saved_track) if saved_track in track_options else 0
                 selected_self_track = st.selectbox(
                     "Which detected player are you?",
@@ -631,7 +632,7 @@ if result:
                 )
                 if st.button("Save my player identity for this match", key=f"save_self_track_{session_key}"):
                     try:
-                        save_player_track(user_id, session_key, selected_self_track)
+                        save_player_track(user_id, match_key, selected_self_track)
                         st.success("Your player track is saved to your private profile.")
                         st.rerun()
                     except Exception as exc:
@@ -682,7 +683,7 @@ if result:
             trajectory_review["coach_rating"] = None
             trajectory_review["coach_note"] = ""
             if user_id:
-                saved_trajectory_reviews = list_event_reviews(user_id, session_key)
+                saved_trajectory_reviews = list_event_reviews(user_id, match_key)
                 saved_trajectory_by_id = {row["event_id"]: row for row in saved_trajectory_reviews}
                 for row_index, event_id in enumerate(trajectory_review["event_id"]):
                     saved = saved_trajectory_by_id.get(event_id)
@@ -708,7 +709,7 @@ if result:
                 },
             )
             if user_id and st.button("Save trajectory reviews privately", key=f"save_trajectory_review_{session_key}"):
-                save_event_reviews(user_id, session_key, edited_trajectory_review.to_dict(orient="records"))
+                save_event_reviews(user_id, match_key, edited_trajectory_review.to_dict(orient="records"))
                 st.success("Trajectory-change reviews saved privately.")
                 st.rerun()
             st.download_button(
@@ -781,7 +782,7 @@ if result:
             if user_id:
                 if st.button("Save review labels privately to my account", key=f"save_labels_{session_key}"):
                     try:
-                        save_event_reviews(user_id, session_key, labels.to_dict(orient="records"))
+                        save_event_reviews(user_id, match_key, labels.to_dict(orient="records"))
                         st.success("Review labels saved to your account.")
                         st.rerun()
                     except Exception as exc:
