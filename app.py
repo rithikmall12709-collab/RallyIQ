@@ -466,7 +466,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
 
 result = st.session_state.get(f"rallyiq_result_{session_key}")
 if result and user_id:
-    saved_match_state_key = f"rallyiq_match_saved_{session_key}"
+    saved_match_state_key = f"rallyiq_match_saved_{user_id}_{session_key}"
     if not st.session_state.get(saved_match_state_key):
         try:
             save_match(
