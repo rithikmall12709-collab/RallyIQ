@@ -147,6 +147,14 @@ When used locally, video processing happens on the user's computer. When hosted,
 
 For a public demo, use short clips and expect CPU processing to be slow. Streamlit Community Cloud may not have enough RAM/CPU for longer videos or multiple concurrent users. A separate GPU-backed processing worker would be the next architectural step if usage grows.
 
+## Local live-camera mode (Windows)
+
+After running `Open_RallyIQ.bat` once and installing the dependencies, double-click `Open_RallyIQ_Live.bat` in the repository root. It opens a separate OpenCV window and processes a local webcam feed. Press `Q` or `Esc` in that window to exit.
+
+During the TrackNet background warm-up, keep the camera fixed and the court empty. Use a stable elevated camera angle. If the camera is not index 0, edit the launcher or run `python scripts/live_camera.py --camera 1`. Use `--skip-players` to focus compute on the ball model.
+
+Live mode displays image-plane velocity in px/s, not physical mph. It does not estimate spin RPM, and it is not a full 3-D physics reconstruction. Performance depends on the local CPU/GPU and camera resolution. Hosted Streamlit deployments cannot access the visitor's webcam; this mode must run locally.
+
 ## Deploy to Streamlit Community Cloud
 
 1. Push the contents of this repository to a GitHub repository. `app.py` and `requirements.txt` must be at the repository root.
