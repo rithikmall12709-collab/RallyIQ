@@ -254,9 +254,9 @@ if court_detection is not None:
     if court_detection.confidence >= 0.58:
         st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} {score_label}")
     elif court_detection.confidence >= 0.38:
-        st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} line-evidence score")
+        st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} {score_label}")
     else:
-        st.warning(f"Weak line evidence · {court_detection.confidence:.0%}. Correct and confirm the boundaries below.")
+        st.warning(f"Weak registration evidence · {court_detection.confidence:.0%} {score_label}. Correct and confirm the boundaries below.")
     st.caption(f"Method: {court_detection.method} · {court_detection.diagnostics.get('frames_with_detection', 0)} frames contributed detections")
 else:
     points = [(float(x), float(y)) for x, y in default_points]
