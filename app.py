@@ -296,6 +296,7 @@ with c2:
     confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
 with c3:
     device = st.selectbox("Inference device", ["Auto", "CPU", "CUDA"], index=0)
+pose_enabled = st.checkbox("Enable player pose and movement analysis", value=False, help="Uses the optional YOLO pose model to estimate body keypoints. Adds compute cost; it does not identify racket contact or validate stroke mechanics.")
 
 if tracknet_enabled:
     st.caption("Ball model: pretrained RacketVision TrackNetV3 · For best trajectory detail, use the original frame rate (up to 30 FPS).")
@@ -323,6 +324,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
                 device=None if device == "Auto" else ("cpu" if device == "CPU" else "0"),
                 progress_callback=update_progress,
                 court_detection=court_detection,
+                pose_enabled=pose_enabled,
             )
         st.session_state[f"rallyiq_result_{session_key}"] = result
         st.success("Analysis completed.")
@@ -353,7 +355,7 @@ if result:
     if summary["ball_detection_rate"] < 0.35:
         st.warning("Ball detection was sparse. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(["Court map", "Ball trajectory", "Shot events", "Video replay", "Coach review"])
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
     with tab1:
         st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
         st.caption(f"The court map displays the two longest player-track segments and the ball's court-plane projection. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
@@ -382,6 +384,21 @@ if result:
             st.info("No visible ball detections were available for a trajectory.")
         st.caption("The chart uses observed image positions and timestamps. It is not a 3-D flight reconstruction or radar-equivalent speed measurement. Spin RPM is withheld until the ball surface can be reliably resolved by a validated model.")
     with tab3:
+        pose_summary = summary.get("pose_analysis", {})
+        if pose_summary.get("enabled"):
+            st.success(f"Body-pose inference enabled · {pose_summary.get('pose_observations', 0):,} keypoint observations")
+            st.caption("COCO body keypoints can support posture and movement review. They do not identify racket contact, estimate joint torques, or validate stroke technique.")
+        else:
+            st.info("Body-pose inference is off. Enable it before running the analysis to add upper/lower-body keypoints to the annotated replay.")
+        movement = pd.DataFrame(summary.get("player_movement", []))
+        if not movement.empty:
+            st.markdown("**Court-plane movement summary**")
+            st.dataframe(movement, width="stretch", hide_index=True)
+        else:
+            st.info("No sufficiently continuous player tracks were available for movement metrics.")
+        st.download_button("Download pose keypoints CSV", result["poses_csv"].read_bytes(), file_name="rallyiq_poses.csv", mime="text/csv")
+        st.download_button("Download player movement CSV", result["player_movement_csv"].read_bytes(), file_name="rallyiq_player_movement.csv", mime="text/csv")
+    with tab4:
         events = result["events"]
         if events.empty:
             st.info("No candidate contacts were detected. This often means the ball was too small/occluded for the general-purpose detector, or the camera view was unsuitable.")
@@ -395,10 +412,10 @@ if result:
             st.download_button("Download shot events CSV", result["events_csv"].read_bytes(), file_name="rallyiq_events.csv", mime="text/csv")
         st.download_button("Download all player/ball tracks CSV", result["tracks_csv"].read_bytes(), file_name="rallyiq_tracks.csv", mime="text/csv")
         st.download_button("Download analysis summary JSON", result["summary_json"].read_bytes(), file_name="rallyiq_summary.json", mime="application/json")
-    with tab4:
+    with tab5:
         st.video(str(result["annotated_video"]))
         st.caption("This is a sampled-frame analysis replay, not the original full-frame-rate recording.")
-    with tab5:
+    with tab6:
         st.write("Rate each candidate shot from 1–5 and enter the winning player ID for its point. The template includes both fields. Player IDs are shown in the annotated video; leave the winner blank when it is unclear.")
         events = result["events"]
         if not events.empty:
