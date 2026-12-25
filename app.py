@@ -813,7 +813,7 @@ if result:
             st.dataframe(table_rows[columns], width="stretch", hide_index=True)
             st.caption(f"{len(observed_points):,} observed ball frames · {len(interpolated_points):,} short-gap interpolations · {summary.get('ball_kinematics_fps', 0):.1f} Hz nominal ball-observation rate. Original video timestamps are retained.")
             if forecast and forecast.get("points"):
-                st.success(f"Learned short-horizon forecast available · {forecast['horizon_frames']} source frames ahead")
+                st.success(f"Learned short-horizon forecast available · about {forecast['horizon_seconds']:.2f} seconds ahead")
                 st.caption("The orange dashed path is a learned image-coordinate forecast, not a physics simulation or a guarantee of the ball's actual path.")
             else:
                 st.info("No usable trajectory forecast is available. A local LSTM checkpoint must include its training FPS, the latest observations must match that cadence, and at least 20 continuous observations are required. Train or retrain with scripts/train_trajectory_predictor.py.")
