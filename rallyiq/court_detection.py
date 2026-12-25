@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import itertools
 import math
 
 from .court_keypoints import CourtKeypointDetector, court_quad_from_keypoints
@@ -230,7 +231,7 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
         reverse=True,
     )
 
-    for first_index, second_index in __import__("itertools").combinations(base_group_order, 2):
+    for first_index, second_index in itertools.combinations(base_group_order, 2):
         first_base = base_groups[first_index]
         second_base = base_groups[second_index]
         if abs(offset(first_base) - offset(second_base)) < 0.025 * min(width, height):
