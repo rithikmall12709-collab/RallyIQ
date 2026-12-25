@@ -17,7 +17,7 @@ from .decision_model import apply_decision_scores
 from .detection import YoloDetector
 from .events import build_track_table, extract_shot_events
 from .tracking import BallTracker, PlayerTracker
-from .tracknet import TrackNetBallDetector, compute_median_background
+from .tracknet import TrackNetBallDetector, compute_median_background, previous_frame_window
 from .pose import YoloPoseEstimator, assign_poses_to_players, draw_pose_overlay, player_movement_metrics, pose_rows
 from .trajectory_predictor import BallTrajectoryPredictor
 from .trajectory_events import extract_trajectory_change_candidates
@@ -173,8 +173,10 @@ def run_analysis(
             # player-analysis samples. This preserves temporal detail for ball
             # trajectories and avoids feeding artificially spaced frames.
             if tracknet is not None:
+                # TrackNetV3 predicts the current frame from the four preceding frames.
+                model_window = previous_frame_window(frame_window, frame)
+                prediction = tracknet.predict(model_window, median_background)
                 frame_window.append(frame.copy())
-                prediction = tracknet.predict(list(frame_window), median_background)
                 if prediction is None:
                     latest_ball_state = ball_tracker.update([], diagonal)
                 else:
