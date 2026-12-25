@@ -296,6 +296,7 @@ class TrackNetWindowTests(unittest.TestCase):
         detector.sequence = 4
         detector.threshold = 0.5
         capture = FakeCapture()
+        progress = []
 
         with patch("rallyiq.tracknet.cv2.VideoCapture", return_value=capture):
             predictions = detector.predict_video(
@@ -304,6 +305,7 @@ class TrackNetWindowTests(unittest.TestCase):
                 batch_size=2,
                 target_sample_fps=2.0,
                 source_fps=4.0,
+                progress_callback=lambda fraction, count: progress.append((fraction, count)),
             )
 
         self.assertEqual(len(predictions), 9)
@@ -312,6 +314,7 @@ class TrackNetWindowTests(unittest.TestCase):
         self.assertTrue(all(predictions[index] is not None for index in selected))
         self.assertTrue(all(predictions[index] is None for index in set(range(9)) - set(selected)))
         self.assertEqual(detector.last_decoded_frame_count, 9)
+        self.assertEqual(progress[-1], (0.5, 5))
         self.assertTrue(capture.released)
 
     def test_median_background_streams_when_frame_count_is_unavailable(self):
