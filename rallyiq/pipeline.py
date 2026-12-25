@@ -361,22 +361,26 @@ def run_analysis(
         "tracknet_inference": {
             "enabled": tracknet is not None,
             "source_frames_processed": (
-                len(tracknet_target_frames)
+                sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
                 if tracknet is not None and tracknet_target_frames is not None
                 else (len(tracknet_predictions) if tracknet is not None else 0)
             ),
-            "source_frames_total": total_frames,
+            "source_frames_total": len(tracknet_predictions) if tracknet is not None else frame_index,
             "inference_sampling_fps": sample_fps if tracknet is not None else None,
             "source_frame_coverage_pct": (
-                round(100.0 * len(tracknet_target_frames) / total_frames, 1)
-                if tracknet is not None and tracknet_target_frames is not None and total_frames > 0
-                else (100.0 if tracknet is not None else 0.0)
+                round(
+                    100.0 * sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
+                    / max(1, len(tracknet_predictions)),
+                    1,
+                )
+                if tracknet is not None and tracknet_target_frames is not None and tracknet_predictions
+                else (100.0 if tracknet is not None and tracknet_predictions else 0.0)
             ),
             "elapsed_seconds": round(float(tracknet_inference_seconds), 3),
             "throughput_fps": (
                 round(
                     (
-                        len(tracknet_target_frames)
+                        sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
                         if tracknet_target_frames is not None else len(tracknet_predictions)
                     ) / tracknet_inference_seconds,
                     2,
