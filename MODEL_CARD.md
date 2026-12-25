@@ -1,6 +1,6 @@
 # RallyIQ model card and provenance
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Runtime model inventory
 
@@ -8,10 +8,11 @@ Last updated: 2026-12-24
 |---|---|---|---|---|
 | Player detection | Ultralytics YOLO11n, COCO `person` class | Pretrained general-purpose weights downloaded by Ultralytics | Locate people in a fixed-camera singles clip | Identify a specific athlete or guarantee stable IDs through occlusion |
 | Ball detection fallback | Ultralytics YOLO11n, COCO `sports ball` class | Pretrained general-purpose weights | Bootstrap ball detections when TrackNet is absent | Tennis-grade ball recall or precise contact timing |
-| Ball detection primary (optional) | TrackNetV3 temporal heatmap adapter | Official RacketVision checkpoint downloaded on demand; safe-loads MMEngine metadata | Tennis/racket-sport ball localization from consecutive frames | Radar speed, spin RPM, 3D flight, or validated bounce labels |
-| Court registration fallback | OpenCV line-family geometry across sampled frames | Implemented in RallyIQ | Estimate a singles-court quadrilateral for a fixed baseline camera | Generalized court segmentation across arbitrary viewpoints |
+| Ball detection primary (optional) | TrackNetV3 temporal heatmap adapter | Official RacketVision checkpoint downloaded on demand; safe-loads MMEngine metadata. Offline upload analysis batches four previous-frame windows; live mode is sequential. | Tennis/racket-sport ball localization from consecutive frames | Radar speed, spin RPM, 3D flight, or validated bounce labels |
+| Court registration fallback | OpenCV line-family geometry, candidate baseline-pair search, quadrilateral-shape checks, and an image-centering prior | Implemented in RallyIQ; separately benchmarked against a manually estimated reference (not official ground truth) | Estimate a conservative court quadrilateral for a roughly centered fixed baseline camera | Generalized court segmentation or accurate registration for strongly off-center/oblique views |
 | Court registration learned (optional) | RallyIQ ResNet-18 14-keypoint heatmap network | Training script uses a public 8,841-image court-keypoint dataset; checkpoint is not bundled | Predict court landmarks after user-side training | A trained/validated model until a checkpoint is produced and evaluated |
 | Player pose (optional) | Ultralytics YOLO11n-pose COCO keypoints | Pretrained general-purpose pose weights downloaded on demand | Approximate body keypoints and create an annotated skeleton | Racket pose, joint torque, clinical biomechanics, or validated stroke coaching |
+| Capture quality | OpenCV brightness, Laplacian-variance, resolution/FPS, and global-motion diagnostics | Heuristic sample-based checks | Warn about blur, poor light, low FPS, resolution, or camera movement | A calibrated video-quality score or guarantee of tracking accuracy |
 | Trajectory forecast (optional) | RallyIQ ball-only LSTM, 20-frame history to 5-frame forecast | Training script uses public RacketVision match-level splits; checkpoint is not bundled | Short-horizon image-coordinate prediction if a trained checkpoint exists | 3D physics, guaranteed landing location, or better-than-baseline prediction before held-out evaluation |
 | Tactical scoring | Explainable heuristic or optional coach-trained regressor | Heuristic feature code and user/coach label workflow exist | Analyze reviewed, eligible events when verified landing evidence is available | A calibrated win probability or a reliable score for an unverified contact/projection |
 
