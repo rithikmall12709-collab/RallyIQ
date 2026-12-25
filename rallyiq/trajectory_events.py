@@ -32,6 +32,9 @@ def extract_trajectory_change_candidates(
         "direction_change_deg",
         "nearest_player_id",
         "player_proximity_ratio",
+        "vertical_velocity_reversal",
+        "possible_bounce_candidate",
+        "suggested_cause",
         "event_label",
         "evidence_score",
         "score_is_calibrated_probability",
@@ -106,8 +109,22 @@ def extract_trajectory_change_candidates(
                 if best[0] <= 1.8:
                     nearest_player_id = int(best[1])
 
+        vertical_reversal = bool(
+            incoming[1] * outgoing[1] < 0
+            and abs(incoming[1]) > min_speed * 0.15
+            and abs(outgoing[1]) > min_speed * 0.15
+        )
+        possible_bounce = bool(vertical_reversal and nearest_player_id is None)
+        if nearest_player_id is not None:
+            label = "near-player trajectory change"
+            suggested_cause = "possible racket contact; review required"
+        elif possible_bounce:
+            label = "unattributed vertical reversal"
+            suggested_cause = "possible bounce or other vertical path change; review required"
+        else:
+            label = "unattributed trajectory change"
+            suggested_cause = "unknown cause; review required"
         evidence = float(np.clip((angle - angle_threshold_deg) / 90.0 + 0.45, 0.0, 0.95))
-        label = "near-player trajectory change" if nearest_player_id is not None else "unattributed trajectory change"
         rows.append(
             {
                 "trajectory_event_id": f"TC{len(rows) + 1:04d}",
@@ -120,6 +137,9 @@ def extract_trajectory_change_candidates(
                 "direction_change_deg": round(angle, 2),
                 "nearest_player_id": nearest_player_id,
                 "player_proximity_ratio": proximity_ratio,
+                "vertical_velocity_reversal": vertical_reversal,
+                "possible_bounce_candidate": possible_bounce,
+                "suggested_cause": suggested_cause,
                 "event_label": label,
                 "evidence_score": round(evidence, 3),
                 "score_is_calibrated_probability": False,
