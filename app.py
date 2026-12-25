@@ -902,36 +902,36 @@ if result:
                         review.at[row_index, "point_winner_id"] = saved["point_winner_id"]
                         review.at[row_index, "coach_note"] = saved["coach_note"] or ""
             review_owner = user_id or "guest"
+            review_column_config = {
+                "reviewed": st.column_config.CheckboxColumn("Reviewed"),
+                "contact_confirmed": st.column_config.CheckboxColumn("Real racket contact?"),
+                "corrected_shot_type": st.column_config.SelectboxColumn(
+                    "Corrected shot type",
+                    options=["unclassified", "serve", "forehand", "backhand", "volley", "overhead", "other", "not a contact"],
+                ),
+                "coach_rating": st.column_config.NumberColumn("Coach rating (1–5)", min_value=1, max_value=5, step=1),
+                "point_winner_id": st.column_config.NumberColumn("Point winner ID", min_value=1, step=1),
+                "coach_note": st.column_config.TextColumn("Coach note", max_chars=240),
+            }
+            review_disabled_columns = [
+                "event_id", "timestamp_s", "hitter_id", "initial_shot_type",
+                "candidate_confidence", "heuristic_score",
+            ]
+            if "private_model_coach_rating_estimate" in review.columns:
+                review_disabled_columns.append("private_model_coach_rating_estimate")
+                review_column_config["private_model_coach_rating_estimate"] = st.column_config.NumberColumn(
+                    "Your model estimated coach rating (1–5)",
+                    min_value=1,
+                    max_value=5,
+                    format="%.2f",
+                )
             edited_review = st.data_editor(
                 review,
                 key=f"event_review_{review_owner}_{session_key}",
                 width="stretch",
                 hide_index=True,
-                disabled=[
-                    "event_id", "timestamp_s", "hitter_id", "initial_shot_type",
-                    "candidate_confidence", "heuristic_score",
-                    *(
-                        ["private_model_coach_rating_estimate"]
-                        if "private_model_coach_rating_estimate" in review.columns else []
-                    ),
-                ],
-                column_config={
-                    "reviewed": st.column_config.CheckboxColumn("Reviewed"),
-                    "contact_confirmed": st.column_config.CheckboxColumn("Real racket contact?"),
-                    "corrected_shot_type": st.column_config.SelectboxColumn(
-                        "Corrected shot type",
-                        options=["unclassified", "serve", "forehand", "backhand", "volley", "overhead", "other", "not a contact"],
-                    ),
-                    "coach_rating": st.column_config.NumberColumn("Coach rating (1–5)", min_value=1, max_value=5, step=1),
-                    "private_model_coach_rating_estimate": st.column_config.NumberColumn(
-                        "Your model estimated coach rating (1–5)",
-                        min_value=1,
-                        max_value=5,
-                        format="%.2f",
-                    ),
-                    "point_winner_id": st.column_config.NumberColumn("Point winner ID", min_value=1, step=1),
-                    "coach_note": st.column_config.TextColumn("Coach note", max_chars=240),
-                },
+                disabled=review_disabled_columns,
+                column_config=review_column_config,
             )
             labels = edited_review[["event_id", "reviewed", "contact_confirmed", "corrected_shot_type", "coach_rating", "point_winner_id", "coach_note"]]
             reviewed_events = events.merge(labels, on="event_id", how="left")
