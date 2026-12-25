@@ -50,13 +50,65 @@ jobs:
         run: |
           mkdir -p benchmark-court
           python evaluate_court_registration.py --video data/match100_000.mp4 --reference benchmarks/racketvision_match100_court_reference.json --output benchmark-court/metrics.json
+
+      - name: Create identical 20-second detector benchmark clip
+        run: |
+          python - <<'PY'
+          import cv2
+          import pandas as pd
+          from pathlib import Path
+
+          source = Path("data/match100_000.mp4")
+          clip_path = Path("data/match100_000_20s.mp4")
+          cap = cv2.VideoCapture(str(source))
+          fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+          width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+          height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+          if fps <= 0 or width <= 0 or height <= 0:
+              raise SystemExit("Invalid source video metadata.")
+          limit = min(int(round(fps * 20.0)), int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0))
+          writer = cv2.VideoWriter(
+              str(clip_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height)
+          )
+          if not writer.isOpened():
+              raise SystemExit("Could not create the 20-second benchmark clip.")
+          written = 0
+          try:
+              while written < limit:
+                  ok, frame = cap.read()
+                  if not ok:
+                      break
+                  writer.write(frame)
+                  written += 1
+          finally:
+              cap.release()
+              writer.release()
+          if written < int(fps * 10):
+              raise SystemExit(f"Benchmark clip is too short: only {written} frames.")
+          labels = pd.read_csv("data/match100_000_ball.csv")
+          frame_column = next(
+              name for name in labels.columns if str(name).strip().lower() == "frame"
+          )
+          labels[labels[frame_column].astype(int) < written].to_csv(
+              "data/match100_000_20s_ball.csv", index=False
+          )
+          print({
+              "fps": fps,
+              "width": width,
+              "height": height,
+              "frames": written,
+              "duration_s": written / fps,
+              "labels": int((labels[frame_column].astype(int) < written).sum()),
+          })
+          PY
+
       - name: Run YOLO fallback
         run: |
           python - <<'PY'
           import cv2
           from pathlib import Path
           from rallyiq.pipeline import run_analysis
-          video = Path('data/match100_000.mp4')
+          video = Path('data/match100_000_20s.mp4')
           cap = cv2.VideoCapture(str(video))
           fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
           width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -101,8 +153,8 @@ jobs:
 
       - name: Evaluate both models with identical labels and tolerance
         run: |
-          python evaluate_ball_tracking.py --video data/match100_000.mp4 --tracks benchmark-yolo/tracks.csv --labels data/match100_000_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-yolo/metrics.json
-          python evaluate_ball_tracking.py --video data/match100_000.mp4 --tracks benchmark-tracknet/tracks.csv --labels data/match100_000_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-tracknet/metrics.json
+          python evaluate_ball_tracking.py --video data/match100_000_20s.mp4 --tracks benchmark-yolo/tracks.csv --labels data/match100_000_20s_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-yolo/metrics.json
+          python evaluate_ball_tracking.py --video data/match100_000_20s.mp4 --tracks benchmark-tracknet/tracks.csv --labels data/match100_000_20s_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-tracknet/metrics.json
 
       - name: Publish comparison
         if: always()
@@ -110,7 +162,7 @@ jobs:
           {
             echo '## Public tennis ball detector comparison'
             echo
-            echo 'Dataset: RacketVision public tennis sample. Both models use identical timestamps, label alignment, and 30 px tolerance.'
+            echo 'Dataset: RacketVision public tennis sample. Both models use the same 20-second source clip, source timestamps, aligned labels, and 30 px tolerance.'
             echo
             for model in yolo tracknet; do
               echo "### $model"
@@ -128,6 +180,8 @@ jobs:
             benchmark-court/
             benchmark-yolo/
             benchmark-tracknet/
+            data/match100_000_20s.mp4
+            data/match100_000_20s_ball.csv
             data/match100_000_ball.csv
           if-no-files-found: warn
           retention-days: 7
