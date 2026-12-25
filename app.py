@@ -90,7 +90,7 @@ st.markdown(
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_VIDEO_SECONDS = 45
-ANALYSIS_SCHEMA_VERSION = "2026-12-25.2"
+ANALYSIS_SCHEMA_VERSION = "2026-12-25.3"
 
 
 def model_file_fingerprint(path: str | Path) -> dict | None:
@@ -825,7 +825,7 @@ if result:
             )
         else:
             st.info("No visible ball detections were available for a trajectory.")
-        st.caption("Ball flight is shown in image coordinates at source-video frame rate where TrackNet is installed. Velocity and acceleration are apparent image-plane units, not radar-equivalent mph. Interpolated gaps are explicitly tagged. The floor homography is not used to claim an airborne landing point; spin RPM is withheld until a validated seam-tracking model is available.")
+        st.caption("Ball flight is shown in image coordinates at the selected analysis cadence, with original video timestamps retained. Velocity and acceleration are apparent image-plane units, not radar-equivalent mph. Interpolated gaps are explicitly tagged. The floor homography is not used to claim an airborne landing point; spin RPM is withheld until a validated seam-tracking model is available.")
     with tab3:
         pose_summary = summary.get("pose_analysis", {})
         if pose_summary.get("enabled"):
