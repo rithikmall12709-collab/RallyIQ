@@ -489,10 +489,16 @@ st.warning(
     "Court registration is an estimate, and its evidence score is not a calibrated probability. "
     "Check that the green outline follows the singles sidelines and baselines before proceeding."
 )
+court_verification_signature = hashlib.sha256(
+    json.dumps(
+        [[round(float(x), 2), round(float(y), 2)] for x, y in points],
+        separators=(",", ":"),
+    ).encode("utf-8")
+).hexdigest()[:12]
 manual_verified = st.checkbox(
     "I have visually verified the four green court boundaries",
     value=False,
-    key=f"court_verified_{session_key}",
+    key=f"court_verified_{session_key}_{court_verification_signature}",
     help="This confirmation is required for automatic and manual calibration until the court model has been validated on official keypoint ground truth.",
 )
 calibration_ok = calibration_ok and manual_verified
