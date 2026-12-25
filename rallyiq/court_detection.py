@@ -218,58 +218,100 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     else:
         side_groups = [side_groups[0], side_groups[-1]]
 
-    base_groups = [base_groups[0], base_groups[-1]]
-    lines_selected = [side_groups[0]["line"], side_groups[1]["line"], base_groups[0]["line"], base_groups[1]["line"]]
-    corners = [
-        _intersect(lines_selected[0], lines_selected[2]),
-        _intersect(lines_selected[1], lines_selected[2]),
-        _intersect(lines_selected[1], lines_selected[3]),
-        _intersect(lines_selected[0], lines_selected[3]),
-    ]
-    if any(point is None for point in corners):
-        return None
-    polygon = np.asarray(corners, dtype=np.float32)
-    if not cv2.isContourConvex(polygon.astype(np.int32).reshape(-1, 1, 2)):
-        return None
-    area_ratio = abs(cv2.contourArea(polygon)) / float(width * height)
-    if area_ratio < 0.045 or area_ratio > 0.93:
-        return None
-    if np.any(polygon[:, 0] < -0.15 * width) or np.any(polygon[:, 0] > 1.15 * width):
-        return None
-    if np.any(polygon[:, 1] < -0.15 * height) or np.any(polygon[:, 1] > 1.15 * height):
+    # Search candidate baseline pairs rather than blindly using the two
+    # outermost line groups. Arena markings, benches, and back walls often
+    # create stronger Hough lines than the true baselines.
+    max_base_support = max((group["support"] for group in base_groups), default=1.0)
+    max_side_support = max((group["support"] for group in side_groups), default=1.0)
+    best_candidate = None
+    base_group_order = sorted(
+        range(len(base_groups)),
+        key=lambda index: base_groups[index]["support"],
+        reverse=True,
+    )
+
+    for first_index, second_index in __import__("itertools").combinations(base_group_order, 2):
+        first_base = base_groups[first_index]
+        second_base = base_groups[second_index]
+        if abs(offset(first_base) - offset(second_base)) < 0.025 * min(width, height):
+            continue
+        base_pair = sorted([first_base, second_base], key=offset)
+        lines_selected = [
+            side_groups[0]["line"],
+            side_groups[1]["line"],
+            base_pair[0]["line"],
+            base_pair[1]["line"],
+        ]
+        corners = [
+            _intersect(lines_selected[0], lines_selected[2]),
+            _intersect(lines_selected[1], lines_selected[2]),
+            _intersect(lines_selected[1], lines_selected[3]),
+            _intersect(lines_selected[0], lines_selected[3]),
+        ]
+        if any(point is None for point in corners):
+            continue
+        polygon = np.asarray(corners, dtype=np.float32)
+        if not cv2.isContourConvex(polygon.astype(np.int32).reshape(-1, 1, 2)):
+            continue
+        candidate_area_ratio = abs(cv2.contourArea(polygon)) / float(width * height)
+        if candidate_area_ratio < 0.045 or candidate_area_ratio > 0.93:
+            continue
+
+        by_y = np.argsort(polygon[:, 1])
+        far = polygon[by_y[:2]][np.argsort(polygon[by_y[:2], 0])]
+        near = polygon[by_y[2:]][np.argsort(polygon[by_y[2:], 0])]
+        outer = np.asarray([near[0], near[1], far[1], far[0]], dtype=np.float32)
+        geometry = _baseline_geometry_metrics(outer, width, height)
+        if not geometry["plausible"]:
+            continue
+
+        side_support_score = min(
+            1.0,
+            (side_groups[0]["support"] + side_groups[1]["support"])
+            / max(1.0, 2.0 * max_side_support),
+        )
+        base_support_score = min(
+            1.0,
+            (base_pair[0]["support"] + base_pair[1]["support"])
+            / max(1.0, 2.0 * max_base_support),
+        )
+        support_score = 0.5 * (side_support_score + base_support_score)
+        area_score = min(1.0, candidate_area_ratio / 0.28)
+        ratio_score = float(
+            np.exp(-abs(np.log(max(1e-6, geometry["side_to_baseline_ratio"]) / 0.70)))
+        )
+        baseline_score = float(
+            np.exp(-abs(np.log(max(1.0, geometry["baseline_width_ratio"]) / 1.5)))
+        )
+        candidate_score = (
+            0.45 * support_score
+            + 0.25 * area_score
+            + 0.20 * ratio_score
+            + 0.10 * baseline_score
+        )
+        if best_candidate is None or candidate_score > best_candidate["score"]:
+            best_candidate = {
+                "outer": outer,
+                "area_ratio": candidate_area_ratio,
+                "geometry": geometry,
+                "score": candidate_score,
+                "base_indices": [first_index, second_index],
+            }
+
+    if best_candidate is None:
         return None
 
-    # Reorder by vertical position. This assumes the camera is looking toward
-    # the far baseline; unsupported rotated/side-on views should be corrected.
-    by_y = np.argsort(polygon[:, 1])
-    far = polygon[by_y[:2]][np.argsort(polygon[by_y[:2], 0])]
-    near = polygon[by_y[2:]][np.argsort(polygon[by_y[2:], 0])]
-    outer = np.asarray([near[0], near[1], far[1], far[0]], dtype=np.float32)
-
-    # When four parallel sidelines are visible, the selected middle pair is
-    # the singles court. When only two are visible, court type is ambiguous and
-    # the UI explicitly asks the player to verify rather than shrinking blindly.
-    # Reject high-support fits that do not resemble a visible baseline-camera court.
-    geometry = _baseline_geometry_metrics(outer, width, height)
-    if not geometry["plausible"]:
-        return None
+    outer = best_candidate["outer"]
+    area_ratio = float(best_candidate["area_ratio"])
+    geometry = best_candidate["geometry"]
     side_to_baseline_ratio = geometry["side_to_baseline_ratio"]
     baseline_width_ratio = geometry["baseline_width_ratio"]
-
     singles = outer.copy()
-
     singles /= scale
-    support = sum(g["support"] for g in side_groups + base_groups)
-    evidence_score = min(1.0, support / (2.4 * (width + height)))
-    area_score = min(1.0, area_ratio / 0.28)
-    # Geometry plausibility contributes to the evidence score, but the score
-    # remains uncalibrated and must be manually verified by the user.
-    ratio_score = float(np.exp(-abs(np.log(max(1e-6, side_to_baseline_ratio) / 0.70))))
-    confidence = float(np.clip(
-        0.14 + 0.34 * evidence_score + 0.24 * area_score + 0.18 * ratio_score,
-        0.0,
-        0.86,
-    ))
+    confidence = float(np.clip(0.12 + 0.72 * best_candidate["score"], 0.0, 0.84))
+    baseline_groups_considered = len(base_groups)
+    selected_baseline_groups = best_candidate["base_indices"]
+    candidate_score_uncalibrated = float(best_candidate["score"])
     return CourtDetection(
         points=singles,
         confidence=confidence,
@@ -281,6 +323,9 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
             "side_to_baseline_ratio": round(float(side_to_baseline_ratio), 4),
             "baseline_width_ratio": round(float(baseline_width_ratio), 4),
             "geometry_plausible": bool(geometry["plausible"]),
+            "candidate_score_uncalibrated": round(candidate_score_uncalibrated, 4),
+            "baseline_groups_considered": int(baseline_groups_considered),
+            "selected_baseline_groups": selected_baseline_groups,
             "visible_parallel_sidelines": int(original_side_group_count),
             "singles_lines_explicitly_observed": bool(original_side_group_count >= 4),
         },
