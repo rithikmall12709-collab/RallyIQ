@@ -47,6 +47,16 @@ def sampled_source_frame_indices(
     return selected
 
 
+def sampled_ball_prediction_gap(source_fps: float, sample_fps: float) -> int:
+    """Allow one selected-observation interval before resetting ball association."""
+    if not math.isfinite(source_fps) or source_fps <= 0:
+        raise ValueError("Source FPS must be finite and positive.")
+    if not math.isfinite(sample_fps) or sample_fps <= 0:
+        raise ValueError("Sample FPS must be finite and positive.")
+    interval_frames = int(math.ceil(source_fps / min(source_fps, sample_fps)))
+    return max(8, interval_frames + 1)
+
+
 def _draw_overlay(frame, players, ball, court_points, trails, poses=None):
     canvas = frame.copy()
     if court_points is not None:
@@ -203,7 +213,9 @@ def run_analysis(
         raise RuntimeError("Could not create annotated MP4. Check local video codec support.")
 
     player_tracker = PlayerTracker()
-    ball_tracker = BallTracker()
+    ball_tracker = BallTracker(
+        max_prediction_gap=sampled_ball_prediction_gap(source_fps, sample_fps)
+    )
     diagonal = math.hypot(frame_width, frame_height)
     frames = []
     full_ball_frames = []
