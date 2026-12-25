@@ -60,9 +60,10 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
             self.assertFalse(personal_model_path("account-two", temp_dir).exists())
             # Even if an artifact is accidentally copied into another account folder,
             # the embedded fingerprint must reject loading it there.
+            first_path = personal_model_path("account-one", temp_dir)
             second_path = personal_model_path("account-two", temp_dir)
             second_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, second_path)
+            shutil.copy2(first_path, second_path)
             with self.assertRaises(ValueError):
                 load_private_feedback_model("account-two", temp_dir)
             prediction = predict_private_coach_ratings(
