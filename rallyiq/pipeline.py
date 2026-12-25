@@ -16,7 +16,7 @@ from .kinematics import ball_kinematics, spin_readiness
 from .decision_model import apply_decision_scores
 from .detection import YoloDetector
 from .events import build_track_table, extract_shot_events
-from .tracking import BallTracker, PlayerTracker
+from .tracking import BallTracker, PlayerTracker, max_update_gap_for_seconds
 from .tracknet import TrackNetBallDetector, compute_median_background
 from .pose import YoloPoseEstimator, assign_poses_to_players, draw_pose_overlay, player_movement_metrics, pose_rows
 from .trajectory_predictor import BallTrajectoryPredictor
@@ -212,11 +212,18 @@ def run_analysis(
         cap.release()
         raise RuntimeError("Could not create annotated MP4. Check local video codec support.")
 
-    player_tracker = PlayerTracker()
+    # Trackers advance at different cadences in the two detector modes:
+    # TrackNet receives updates for every decoded source frame; YOLO updates
+    # only at sampled analysis frames. Keep timeout durations consistent in
+    # wall-clock time rather than counting the same number of updates everywhere.
+    player_tracker = PlayerTracker(
+        max_missed=max_update_gap_for_seconds(sample_fps, grace_seconds=0.8)
+    )
     ball_tracker = BallTracker(
         max_prediction_gap=(
             sampled_ball_prediction_gap(source_fps, sample_fps)
-            if tracknet is not None else 8
+            if tracknet is not None
+            else max_update_gap_for_seconds(sample_fps, grace_seconds=0.267)
         )
     )
     diagonal = math.hypot(frame_width, frame_height)
