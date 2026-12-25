@@ -8,7 +8,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 - Live application: not deployed yet. Follow [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) to connect Streamlit Community Cloud and publish the app. See [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) for the exact deployment and smoke-test steps.
 - Portfolio page: [`docs/index.html`](docs/index.html) (enable GitHub Pages from the `docs/` folder to publish it).
-- Automated public-footage benchmarks: [baseline YOLO benchmark](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml) and [YOLO vs. TrackNetV3 comparison](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml).
+- Automated public-footage benchmarks: [baseline YOLO benchmark](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml), [YOLO vs. TrackNetV3 comparison](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml), and court-registration evaluation against a manually estimated reference quadrilateral.
 - Source code: this GitHub repository.
 - Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
