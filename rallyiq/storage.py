@@ -202,19 +202,30 @@ def save_match(
         )
 
 
-def list_matches(user_id: str, limit: int = 20, db_path: str | Path | None = None):
+def list_matches(user_id: str, limit: int | None = 20, db_path: str | Path | None = None):
     initialize_database(db_path)
     with _connection(db_path) as connection:
-        rows = connection.execute(
-            """
-            SELECT match_key, video_name, created_at, summary_json, trajectory_events_json
-            FROM matches
-            WHERE user_id = ?
-            ORDER BY created_at DESC
-            LIMIT ?
-            """,
-            (user_id, max(1, min(int(limit), 100))),
-        ).fetchall()
+        if limit is None:
+            rows = connection.execute(
+                """
+                SELECT match_key, video_name, created_at, summary_json, trajectory_events_json
+                FROM matches
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT match_key, video_name, created_at, summary_json, trajectory_events_json
+                FROM matches
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (user_id, max(1, min(int(limit), 100))),
+            ).fetchall()
     output = []
     for row in rows:
         output.append(
@@ -242,6 +253,22 @@ def save_event_reviews(
         event_id = str(row.get("event_id", "")).strip()
         if not event_id:
             continue
+        coach_rating = row.get("coach_rating")
+        if coach_rating is not None:
+            try:
+                coach_rating = float(coach_rating)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Coach rating must be a number from 1 to 5.") from exc
+            if not 1.0 <= coach_rating <= 5.0:
+                raise ValueError("Coach rating must be between 1 and 5.")
+        point_winner_id = row.get("point_winner_id")
+        if point_winner_id is not None:
+            try:
+                point_winner_id = int(point_winner_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Point winner ID must be a positive integer.") from exc
+            if point_winner_id <= 0:
+                raise ValueError("Point winner ID must be a positive integer.")
         records.append(
             (
                 user_id,
@@ -250,19 +277,33 @@ def save_event_reviews(
                 int(bool(row.get("reviewed", False))),
                 int(bool(row.get("contact_confirmed", False))),
                 row.get("corrected_shot_type"),
-                row.get("coach_rating"),
-                row.get("point_winner_id"),
+                coach_rating,
+                point_winner_id,
                 str(row.get("coach_note", ""))[:240],
                 timestamp,
             )
         )
     with _connection(db_path) as connection:
-        match_exists = connection.execute(
-            "SELECT 1 FROM matches WHERE user_id=? AND match_key=?",
+        match_row = connection.execute(
+            "SELECT events_json, trajectory_events_json FROM matches WHERE user_id=? AND match_key=?",
             (user_id, match_key),
         ).fetchone()
-        if match_exists is None:
+        if match_row is None:
             raise ValueError("Review labels can only be saved to a match in this account.")
+        valid_event_ids = {
+            str(item.get("event_id", "")).strip()
+            for item in json.loads(match_row["events_json"] or "[]")
+        }
+        valid_event_ids.update(
+            str(item.get("trajectory_event_id", "")).strip()
+            for item in json.loads(match_row["trajectory_events_json"] or "[]")
+        )
+        invalid_event_ids = {record[2] for record in records} - valid_event_ids
+        if invalid_event_ids:
+            raise ValueError(
+                "Review labels contain event IDs that were not detected in this match: "
+                + ", ".join(sorted(invalid_event_ids))
+            )
         connection.executemany(
             """
             INSERT INTO event_reviews(
@@ -458,7 +499,7 @@ def export_user_data(user_id: str, db_path: str | Path | None = None):
         ).fetchone()
     if user is None:
         raise ValueError("Account does not exist.")
-    matches = list_matches(user_id, limit=100, db_path=db_path)
+    matches = list_matches(user_id, limit=None, db_path=db_path)
     output_matches = []
     for match in matches:
         with _connection(db_path) as connection:
