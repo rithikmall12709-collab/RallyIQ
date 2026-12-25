@@ -37,6 +37,13 @@ if (-not $PythonVersion) {
 
 $VenvPath = Join-Path $RepoRoot '.venv'
 $VenvPython = Join-Path $VenvPath 'Scripts\python.exe'
+if (Test-Path $VenvPython) {
+    $ExistingPythonVersion = (& $VenvPython --version 2>&1 | Out-String).Trim()
+    if ($ExistingPythonVersion -notmatch "Python\s+$([regex]::Escape($PythonVersion))(\.\d+)?$") {
+        Write-Host "Recreating .venv: expected Python $PythonVersion, found '$ExistingPythonVersion'." -ForegroundColor Yellow
+        Remove-Item -Path $VenvPath -Recurse -Force
+    }
+}
 if (-not (Test-Path $VenvPython)) {
     Write-Host "Creating virtual environment with Python $PythonVersion..." -ForegroundColor Cyan
     Invoke-Checked 'py' @("-$PythonVersion", '-m', 'venv', '.venv')
