@@ -73,7 +73,11 @@ def _smooth(values: np.ndarray, times: np.ndarray) -> np.ndarray:
     rising = np.arange(1, half_window + 2, dtype=float)
     kernel = np.concatenate([rising, rising[-2::-1]])
     kernel /= kernel.sum()
-    padded = np.pad(values, (half_window, half_window), mode="edge")
+    # Linear extrapolation at each edge prevents edge replication from
+    # flattening the derivative of an otherwise constant-velocity trajectory.
+    left = values[0] - (values[1] - values[0]) * np.arange(half_window, 0, -1)
+    right = values[-1] + (values[-1] - values[-2]) * np.arange(1, half_window + 1)
+    padded = np.concatenate([left, values, right])
     return np.convolve(padded, kernel, mode="valid")
 
 
@@ -84,10 +88,10 @@ def ball_kinematics(
 ) -> list[dict]:
     """Estimate image-plane velocity at usable observations using real timestamps.
 
-    Short source-frame gaps of at most max_gap_frames are interpolated and
-    explicitly tagged. Larger source-index gaps can still contribute to a
-    velocity estimate when timestamps are close enough; gaps over
-    max_gap_seconds split the path rather than bridging separate rallies.
+    Short gaps of at most max_gap_frames missing observation rows are
+    interpolated and explicitly tagged. Larger index gaps can still contribute
+    when original timestamps are close enough; gaps over max_gap_seconds split
+    the path rather than bridging separate rallies.
     """
     observations = []
     for index, frame in enumerate(frames):
