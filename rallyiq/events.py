@@ -153,8 +153,8 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
         open_space, depth, margin = _score_components(target_court, hitter_court, opponent_court)
         baseline_score = baseline_decision_score(open_space, depth, margin)
 
-        # Estimate ball speed only when both contact and later ball locations map
-        # plausibly to the calibrated court plane.
+        # This is only a floor-plane projection proxy. An airborne ball is not
+        # on the court plane, so this value must never be presented as true 3-D speed.
         speed = float("nan")
         contact_ball_court = court.to_court(candidate["ball"])
         if target_court is not None and contact_ball_court is not None and flight_window_s:
@@ -194,7 +194,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
                 "depth_score": round(depth, 2),
                 "margin_score": round(margin, 2),
                 "contact_distance_ratio": round(candidate["ratio"], 4),
-                "ball_speed_mps": round(speed, 3) if np.isfinite(speed) else np.nan,
+                "court_plane_projected_speed_mps": round(speed, 3) if np.isfinite(speed) else np.nan,
                 "baseline_score": round(baseline_score, 2) if np.isfinite(baseline_score) else np.nan,
                 "candidate_confidence": round(confidence, 3),
                 "target_estimated": target_court is not None,
@@ -205,7 +205,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
         "event_id", "match_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
         "contact_x", "contact_y", "hitter_x", "hitter_y", "target_x", "target_y",
         "opponent_x", "opponent_y", "open_space_score", "depth_score", "margin_score",
-        "contact_distance_ratio", "ball_speed_mps", "baseline_score",
+        "contact_distance_ratio", "court_plane_projected_speed_mps", "baseline_score",
         "candidate_confidence", "target_estimated",
     ]
     return pd.DataFrame(rows, columns=event_columns)
