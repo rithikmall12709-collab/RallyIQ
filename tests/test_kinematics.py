@@ -34,5 +34,27 @@ class KinematicsTests(unittest.TestCase):
         self.assertGreaterEqual(len(result["reasons"]), 2)
 
 
+    def test_single_missing_frame_is_interpolated_and_tagged(self):
+        frames = [
+            {"timestamp_s": 0.0, "ball": (0.0, 0.0)},
+            {"timestamp_s": 1.0 / 30.0, "ball": None},
+            {"timestamp_s": 2.0 / 30.0, "ball": (20.0, 0.0)},
+        ]
+        result = ball_kinematics(frames, max_gap_frames=2)
+        self.assertTrue(result[1]["interpolated"])
+        self.assertAlmostEqual(result[1]["smoothed_x"], 10.0, places=5)
+        self.assertAlmostEqual(result[1]["image_speed_px_s"], 300.0, places=4)
+        self.assertFalse(result[0]["interpolated"])
+        self.assertFalse(result[2]["interpolated"])
+
+    def test_frame_index_tracks_original_video_frame_number(self):
+        frames = [
+            {"source_frame_index": 100, "timestamp_s": 10.0, "ball": (0.0, 0.0)},
+            {"source_frame_index": 101, "timestamp_s": 10.1, "ball": (10.0, 0.0)},
+        ]
+        result = ball_kinematics(frames)
+        self.assertEqual([row["frame_index"] for row in result], [100, 101])
+
+
 if __name__ == "__main__":
     unittest.main()
