@@ -134,33 +134,142 @@ class TrackNetBallDetector:
         self.model.load_state_dict(state, strict=True)
         self.model.to(self.device).eval()
 
+    def _predict_resized_batch(
+        self,
+        frame_windows: list[list[np.ndarray]],
+        median_resized: np.ndarray,
+        output_width: int,
+        output_height: int,
+    ):
+        """Run a batch of four-frame windows already resized to model input size."""
+        if not frame_windows:
+            return []
+        median_chw = np.moveaxis(
+            median_resized.astype(np.float32) / 255.0, -1, 0
+        )
+        batch = []
+        for frame_window in frame_windows:
+            if len(frame_window) < self.sequence:
+                batch.append(None)
+                continue
+            channels = [median_chw]
+            channels.extend(
+                np.moveaxis(frame.astype(np.float32) / 255.0, -1, 0)
+                for frame in frame_window[-self.sequence:]
+            )
+            batch.append(np.concatenate(channels, axis=0))
+
+        valid_indices = [index for index, item in enumerate(batch) if item is not None]
+        if not valid_indices:
+            return [None] * len(frame_windows)
+
+        tensor_array = np.stack([batch[index] for index in valid_indices]).astype(np.float32)
+        tensor = self.torch.from_numpy(tensor_array).to(self.device)
+        with self.torch.inference_mode():
+            heatmaps = self.model(tensor)[:, 0].detach().cpu().numpy()
+
+        output = [None] * len(frame_windows)
+        scale_x = output_width / float(self.width)
+        scale_y = output_height / float(self.height)
+        for batch_index, heatmap in zip(valid_indices, heatmaps):
+            binary = (heatmap >= self.threshold).astype(np.uint8)
+            contours, _ = cv2.findContours(
+                binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
+            if not contours:
+                continue
+            contour = max(contours, key=cv2.contourArea)
+            x, y, w, h = cv2.boundingRect(contour)
+            if w <= 0 or h <= 0:
+                continue
+            confidence = float(np.mean(heatmap[y:y + h, x:x + w]))
+            output[batch_index] = (
+                float((x + w / 2) * scale_x),
+                float((y + h / 2) * scale_y),
+                confidence,
+                float(w * scale_x),
+                float(h * scale_y),
+            )
+        return output
+
+    def predict_batch(
+        self,
+        frame_windows: list[list[np.ndarray]],
+        median_bgr: np.ndarray,
+    ):
+        """Resize and infer several source-frame windows in one model forward pass."""
+        if not frame_windows:
+            return []
+        first_frame = frame_windows[0][-1]
+        output_height, output_width = first_frame.shape[:2]
+        median_resized = cv2.resize(median_bgr, (self.width, self.height))
+        resized_windows = [
+            [
+                cv2.resize(frame, (self.width, self.height))
+                for frame in window[-self.sequence:]
+            ]
+            for window in frame_windows
+        ]
+        return self._predict_resized_batch(
+            resized_windows,
+            median_resized,
+            output_width,
+            output_height,
+        )
+
     def predict(self, frame_window: list[np.ndarray], median_bgr: np.ndarray):
+        """Backward-compatible single-window prediction."""
         if len(frame_window) < self.sequence:
             return None
-        torch = self.torch
-        seq = [
-            cv2.resize(frame, (self.width, self.height)).astype(np.float32) / 255.0
-            for frame in frame_window[-self.sequence:]
-        ]
-        median = cv2.resize(median_bgr, (self.width, self.height)).astype(np.float32) / 255.0
-        channels = [np.moveaxis(median, -1, 0)] + [np.moveaxis(frame, -1, 0) for frame in seq]
-        tensor = torch.from_numpy(np.concatenate(channels, axis=0)[None]).float().to(self.device)
-        with torch.inference_mode():
-            heatmap = self.model(tensor)[0, 0].detach().cpu().numpy()
+        return self.predict_batch([frame_window], median_bgr)[0]
 
-        binary = (heatmap >= self.threshold).astype(np.uint8)
-        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            return None
-        contour = max(contours, key=cv2.contourArea)
-        x, y, w, h = cv2.boundingRect(contour)
-        if w <= 0 or h <= 0:
-            return None
-        confidence = float(np.mean(heatmap[y:y + h, x:x + w]))
-        frame_h, frame_w = frame_window[-1].shape[:2]
-        cx = (x + w / 2) * frame_w / self.width
-        cy = (y + h / 2) * frame_h / self.height
-        return (float(cx), float(cy), confidence, float(w * frame_w / self.width), float(h * frame_h / self.height))
+    def predict_video(
+        self,
+        video_path: str | Path,
+        median_bgr: np.ndarray,
+        batch_size: int = 4,
+    ) -> list[tuple[float, float, float, float, float] | None]:
+        """Infer all source frames in bounded batches while preserving frame order.
+
+        This is used by the offline upload pipeline. The online webcam monitor
+        continues to call predict() on one frame at a time to minimize latency.
+        """
+        if batch_size < 1:
+            raise ValueError("TrackNet batch size must be positive.")
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            raise RuntimeError(f"Cannot open video for TrackNet inference: {video_path}")
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if width <= 0 or height <= 0:
+            cap.release()
+            raise RuntimeError("Video dimensions are invalid for TrackNet inference.")
+
+        median_resized = cv2.resize(median_bgr, (self.width, self.height))
+        history: deque[np.ndarray] = deque(maxlen=self.sequence)
+        pending: list[list[np.ndarray]] = []
+        predictions = []
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                small = cv2.resize(frame, (self.width, self.height))
+                pending.append(previous_frame_window(history, small, self.sequence))
+                history.append(small)
+                if len(pending) >= batch_size:
+                    predictions.extend(
+                        self._predict_resized_batch(pending, median_resized, width, height)
+                    )
+                    pending.clear()
+
+            if pending:
+                predictions.extend(
+                    self._predict_resized_batch(pending, median_resized, width, height)
+                )
+        finally:
+            cap.release()
+        return predictions
 
 
 def compute_median_background(video_path: str | Path, max_samples: int = 32) -> np.ndarray:
