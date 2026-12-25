@@ -18,9 +18,10 @@ from .detection import YoloDetector
 from .events import build_track_table, extract_shot_events
 from .tracking import BallTracker, PlayerTracker
 from .tracknet import TrackNetBallDetector, compute_median_background
+from .pose import YoloPoseEstimator, assign_poses_to_players, draw_pose_overlay, player_movement_metrics, pose_rows
 
 
-def _draw_overlay(frame, players, ball, court_points, trails):
+def _draw_overlay(frame, players, ball, court_points, trails, poses=None):
     canvas = frame.copy()
     if court_points is not None:
         points = court_points.astype("int32").reshape((-1, 1, 2))
@@ -41,6 +42,8 @@ def _draw_overlay(frame, players, ball, court_points, trails):
     for point in trails[-14:]:
         if point is not None:
             cv2.circle(canvas, (int(point[0]), int(point[1])), 3, (0, 210, 255), -1)
+    if poses:
+        draw_pose_overlay(canvas, poses)
     if ball is not None:
         cv2.circle(canvas, (int(ball[0]), int(ball[1])), 7, (0, 0, 255), -1)
         cv2.circle(canvas, (int(ball[0]), int(ball[1])), 11, (255, 255, 255), 1)
@@ -93,6 +96,8 @@ def run_analysis(
     progress_callback=None,
     tracknet_checkpoint: str | Path | None = None,
     court_detection=None,
+    pose_enabled: bool = False,
+    pose_weights: str = "yolo11n-pose.pt",
 ):
     video_path = Path(video_path)
     output_dir = Path(output_dir)
@@ -135,6 +140,7 @@ def run_analysis(
         tracknet = TrackNetBallDetector(checkpoint, device=device)
     frame_window = deque(maxlen=4)
     player_tracker = PlayerTracker()
+    pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
     ball_tracker = BallTracker()
     diagonal = math.hypot(frame_width, frame_height)
     frames = []
@@ -182,19 +188,23 @@ def run_analysis(
             people = _filter_singles_player_detections(people, court)
             retained_person_detections += len(people)
             player_state = player_tracker.update(people, diagonal)
+            pose_state = {}
+            if pose_estimator is not None and player_state:
+                pose_state = assign_poses_to_players(player_state, pose_estimator.detect(frame))
             if tracknet is None:
                 latest_ball_state = ball_tracker.update(yolo_balls, diagonal)
 
             record = {
                 "timestamp_s": timestamp,
                 "players": player_state,
+                "poses": pose_state,
                 "ball": latest_ball_state,
                 "width": frame_width,
                 "height": frame_height,
             }
             frames.append(record)
             trail.append(latest_ball_state)
-            writer.write(_draw_overlay(frame, player_state, latest_ball_state, court_pixels, trail))
+            writer.write(_draw_overlay(frame, player_state, latest_ball_state, court_pixels, trail, pose_state))
             analyzed += 1
             if progress_callback is not None and analyzed % 3 == 0:
                 fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
@@ -210,6 +220,11 @@ def run_analysis(
     events = apply_decision_scores(events)
     tracks = build_track_table(frames, court)
     kinematics = ball_kinematics(frames)
+    pose_dataframe = pd.DataFrame(
+        pose_rows(frames),
+        columns=["frame_index", "timestamp_s", "player_id", "keypoint", "pixel_x", "pixel_y", "confidence"],
+    )
+    movement_dataframe = player_movement_metrics(tracks)
     if kinematics:
         kin_by_frame = {row["frame_index"]: row for row in kinematics}
         ball_mask = tracks["object_type"] == "ball"
@@ -244,6 +259,12 @@ def run_analysis(
         "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
         "score_source": str(events["score_source"].iloc[0]) if not events.empty else "not available",
         "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
+        "pose_analysis": {
+            "enabled": pose_estimator is not None,
+            "pose_observations": int(len(pose_dataframe)),
+            "model": pose_weights if pose_estimator is not None else None,
+        },
+        "player_movement": movement_dataframe.replace({np.nan: None}).to_dict("records"),
         "court_detection": {
             "method": court_detection.method if court_detection else "manual calibration",
             "confidence": round(float(court_detection.confidence), 3) if court_detection else None,
@@ -263,8 +284,12 @@ def run_analysis(
     events_path = output_dir / "events.csv"
     tracks_path = output_dir / "tracks.csv"
     summary_path = output_dir / "summary.json"
+    pose_path = output_dir / "poses.csv"
+    movement_path = output_dir / "player_movement.csv"
     events.to_csv(events_path, index=False)
     tracks.to_csv(tracks_path, index=False)
+    pose_dataframe.to_csv(pose_path, index=False)
+    movement_dataframe.to_csv(movement_path, index=False)
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     if progress_callback is not None:
@@ -277,5 +302,7 @@ def run_analysis(
         "annotated_video": annotated_path,
         "events_csv": events_path,
         "tracks_csv": tracks_path,
+        "poses_csv": pose_path,
+        "player_movement_csv": movement_path,
         "summary_json": summary_path,
     }
