@@ -1,0 +1,73 @@
+import tempfile
+import unittest
+
+from rallyiq.player_feedback_model import (
+    personal_model_directory,
+    personal_model_path,
+    predict_private_coach_ratings,
+    train_private_feedback_model,
+)
+
+
+class PrivatePlayerFeedbackModelTests(unittest.TestCase):
+    def _training_rows(self):
+        rows = []
+        for index in range(100):
+            confidence = ((index * 37) % 100) / 100.0
+            rows.append({
+                "user_match_key": f"match-{index % 5}",
+                "event_id": f"event-{index:03d}",
+                "candidate_shot_type": "serve candidate" if index % 3 == 0 else "groundstroke candidate",
+                "corrected_shot_type": "forehand",
+                "candidate_confidence": confidence,
+                "contact_distance_ratio": 1.0 - 0.5 * confidence,
+                "hitter_x": 2.0 + confidence,
+                "hitter_y": 3.0 + 2.0 * confidence,
+                "opponent_x": 5.0 - confidence,
+                "opponent_y": 18.0 - confidence,
+                "coach_rating": 1.0 + 4.0 * confidence,
+            })
+        return rows
+
+    def test_private_model_trains_only_if_it_beats_match_held_out_baseline(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = train_private_feedback_model(
+                "account-one", model_root=temp_dir, rows=self._training_rows(),
+                min_examples=30, min_matches=3,
+            )
+            self.assertEqual(result["status"], "saved")
+            self.assertLess(result["metrics"]["mae"], result["metrics"]["mean_baseline_mae"])
+            self.assertGreaterEqual(result["metrics"]["test_matches"], 1)
+            self.assertTrue(personal_model_path("account-one", temp_dir).exists())
+            self.assertNotEqual(
+                personal_model_directory("account-one", temp_dir),
+                personal_model_directory("account-two", temp_dir),
+            )
+            self.assertFalse(personal_model_path("account-two", temp_dir).exists())
+            prediction = predict_private_coach_ratings(
+                "account-one",
+                [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
+                model_root=temp_dir,
+            )
+            self.assertIsNotNone(prediction)
+            self.assertEqual(len(prediction["predicted_ratings"]), 1)
+            self.assertGreaterEqual(prediction["predicted_ratings"][0], 1.0)
+            self.assertLessEqual(prediction["predicted_ratings"][0], 5.0)
+            self.assertIsNone(predict_private_coach_ratings(
+                "account-two",
+                [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
+                model_root=temp_dir,
+            ))
+
+    def test_training_requires_minimum_sample_and_match_counts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = train_private_feedback_model(
+                "account-small", model_root=temp_dir, rows=self._training_rows()[:10],
+                min_examples=30, min_matches=3,
+            )
+            self.assertEqual(result["status"], "insufficient_data")
+            self.assertFalse(personal_model_path("account-small", temp_dir).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
