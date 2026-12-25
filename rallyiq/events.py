@@ -26,27 +26,32 @@ def _nearest_player(ball, players):
     return best
 
 
-def _target_ball(frames, index, sample_fps: float):
-    """Find a later ball observation to approximate the shot's destination."""
-    start = max(1, int(0.30 * sample_fps))
-    end = max(start + 1, int(1.10 * sample_fps))
+def _target_ball(frames, index, sample_fps: float | None = None):
+    """Find a later ball observation in a real 0.30–1.10 second time window."""
+    del sample_fps  # Retained for backwards compatibility with older callers.
+    if index < 0 or index >= len(frames):
+        return None, None
+    start_time = float(frames[index]["timestamp_s"]) + 0.30
+    end_time = float(frames[index]["timestamp_s"]) + 1.10
     observations = []
-    for offset in range(start, end + 1):
-        j = index + offset
-        if j >= len(frames):
+    for j in range(index + 1, len(frames)):
+        timestamp = float(frames[j]["timestamp_s"])
+        if timestamp < start_time - 1e-6:
+            continue
+        if timestamp > end_time + 1e-6:
             break
         ball = frames[j]["ball"]
         if ball is not None:
-            observations.append((j, ball))
+            observations.append((j, timestamp, ball))
     if len(observations) < 2:
         return None, None
     # Use the median of the latter observations to reduce one-frame detector jitter.
     tail = observations[-min(3, len(observations)):]
     pixel = (
-        float(np.median([item[1][0] for item in tail])),
-        float(np.median([item[1][1] for item in tail])),
+        float(np.median([item[2][0] for item in tail])),
+        float(np.median([item[2][1] for item in tail])),
     )
-    elapsed = max(0.05, (tail[-1][0] - index) / sample_fps)
+    elapsed = max(0.05, tail[-1][1] - float(frames[index]["timestamp_s"]))
     return pixel, elapsed
 
 
