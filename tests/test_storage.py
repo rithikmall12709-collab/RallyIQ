@@ -9,6 +9,7 @@ from rallyiq.storage import (
     list_event_reviews,
     list_matches,
     get_player_track_choice,
+    player_feedback_summary,
     player_history,
     profile_summary,
     save_event_reviews,
@@ -119,6 +120,32 @@ class AccountStorageTests(unittest.TestCase):
         self.assertAlmostEqual(player_history(first["user_id"], self.db_path)[0]["distance_m"], 240.0)
         self.assertEqual(player_history(second["user_id"], self.db_path), [])
 
+    def test_feedback_summary_only_uses_reviewed_events_hit_by_self_track(self):
+        account = create_user("player_zeta", "sixth-password-123", self.db_path)
+        events = [
+            {"event_id": "S1", "hitter_id": 1, "point_id": "P1"},
+            {"event_id": "S2", "hitter_id": 1, "point_id": "P1"},
+            {"event_id": "S3", "hitter_id": 2, "point_id": "P2"},
+            {"event_id": "S4", "hitter_id": 1, "point_id": "P3"},
+        ]
+        save_match(
+            account["user_id"], "feedback-match", "feedback.mp4",
+            {"player_movement": [{"track_id": "player_1", "distance_m": 90.0}]},
+            events, [], self.db_path,
+        )
+        save_player_track(account["user_id"], "feedback-match", "player_1", self.db_path)
+        save_event_reviews(account["user_id"], "feedback-match", [
+            {"event_id": "S1", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "forehand", "coach_rating": 4, "point_winner_id": 1},
+            {"event_id": "S2", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "backhand", "coach_rating": 2, "point_winner_id": 2},
+            {"event_id": "S3", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "serve", "coach_rating": 5, "point_winner_id": 2},
+            {"event_id": "S4", "reviewed": True, "contact_confirmed": False, "corrected_shot_type": "not a contact", "coach_rating": None},
+        ], self.db_path)
+        feedback = player_feedback_summary(account["user_id"], self.db_path)
+        self.assertEqual(feedback["reviewed_candidate_events"], 3)
+        self.assertEqual(feedback["contact_confirmed_events"], 2)
+        self.assertAlmostEqual(feedback["contact_confirmation_rate"], 2.0 / 3.0)
+        self.assertEqual(feedback["known_points"], 1)
+        self.assertEqual({row["shot_type"] for row in feedback["shot_type_summary"]}, {"forehand", "backhand"})
 
 if __name__ == "__main__":
     unittest.main()
