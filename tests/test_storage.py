@@ -8,9 +8,12 @@ from rallyiq.storage import (
     create_user,
     list_event_reviews,
     list_matches,
+    get_player_track_choice,
+    player_history,
     profile_summary,
     save_event_reviews,
     save_match,
+    save_player_track,
 )
 
 
@@ -78,18 +81,41 @@ class AccountStorageTests(unittest.TestCase):
             {"event_id": "a", "reviewed": True, "coach_rating": 4},
             {"event_id": "b", "reviewed": True, "coach_rating": 3},
         ], self.db_path)
+        # Personal baselines stay empty until the player explicitly identifies their track.
         summary = profile_summary(account["user_id"], self.db_path)
         self.assertEqual(summary["matches_saved"], 1)
         self.assertEqual(summary["candidate_events"], 3)
         self.assertEqual(summary["review_labels"], 2)
-        self.assertAlmostEqual(summary["median_track_distance_m"], 120.0)
-        self.assertAlmostEqual(summary["median_coverage_area_m2"], 20.0)
+        self.assertEqual(summary["matches_with_self_track"], 0)
+        self.assertIsNone(summary["median_self_distance_per_min"])
+        save_player_track(account["user_id"], "m1", "player_1", self.db_path)
+        summary = profile_summary(account["user_id"], self.db_path)
+        self.assertEqual(summary["matches_with_self_track"], 1)
+        self.assertAlmostEqual(summary["median_self_distance_m"], 100.0)
+        self.assertAlmostEqual(summary["median_self_coverage_area_m2"], 15.0)
+        self.assertEqual(get_player_track_choice(account["user_id"], "m1", self.db_path), "player_1")
+        self.assertEqual(len(player_history(account["user_id"], self.db_path)), 1)
 
     def test_rejects_weak_password_and_invalid_username(self):
         with self.assertRaises(ValueError):
             create_user("ab", "password-long-enough", self.db_path)
         with self.assertRaises(ValueError):
             create_user("valid_name", "short", self.db_path)
+
+    def test_self_track_assignment_is_private_and_requires_saved_track(self):
+        first = create_user("player_delta", "fourth-password-123", self.db_path)
+        second = create_user("player_epsilon", "fifth-password-123", self.db_path)
+        summary = {"player_movement": [
+            {"track_id": "player_1", "distance_m": 150.0, "distance_m_per_min": 100.0, "coverage_area_m2": 18.0},
+            {"track_id": "player_2", "distance_m": 240.0, "distance_m_per_min": 160.0, "coverage_area_m2": 30.0},
+        ]}
+        save_match(first["user_id"], "private-m", "clip.mp4", summary, [], [], self.db_path)
+        save_match(second["user_id"], "private-m", "clip.mp4", summary, [], [], self.db_path)
+        save_player_track(first["user_id"], "private-m", "player_2", self.db_path)
+        self.assertEqual(get_player_track_choice(first["user_id"], "private-m", self.db_path), "player_2")
+        self.assertIsNone(get_player_track_choice(second["user_id"], "private-m", self.db_path))
+        self.assertAlmostEqual(player_history(first["user_id"], self.db_path)[0]["distance_m"], 240.0)
+        self.assertEqual(player_history(second["user_id"], self.db_path), [])
 
 
 if __name__ == "__main__":
