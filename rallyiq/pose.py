@@ -155,7 +155,9 @@ def player_movement_metrics(tracks):
     columns = [
         "track_id",
         "position_samples",
+        "tracked_duration_s",
         "distance_m",
+        "distance_m_per_min",
         "median_speed_mps",
         "peak_speed_mps",
         "coverage_area_m2",
@@ -194,11 +196,15 @@ def player_movement_metrics(tracks):
             coverage_area = float(cv2.contourArea(hull))
 
         near_fraction = float(np.mean(positions[:, 1] <= NET_Y_M)) if len(positions) else 0.0
+        tracked_duration_s = float(rows[-1, 0] - rows[0, 0]) if len(rows) >= 2 else 0.0
+        distance_m = float(sum(distances))
         output.append(
             {
                 "track_id": track_id,
                 "position_samples": int(len(positions)),
-                "distance_m": round(float(sum(distances)), 3),
+                "tracked_duration_s": round(tracked_duration_s, 3),
+                "distance_m": round(distance_m, 3),
+                "distance_m_per_min": round(distance_m / (tracked_duration_s / 60.0), 3) if tracked_duration_s > 0 else None,
                 "median_speed_mps": round(float(np.median(speeds)), 3) if speeds else None,
                 "peak_speed_mps": round(float(np.max(speeds)), 3) if speeds else None,
                 "coverage_area_m2": round(coverage_area, 3),
