@@ -68,7 +68,7 @@ class TrackNetBallDetector:
                 self.up_block_1 = TripleConv(d * 12, d * 4)
                 self.up_block_2 = DoubleConv(d * 6, d * 2)
                 self.up_block_3 = DoubleConv(d * 3, d)
-                self.predictor = nn.Conv2d(d, 1, 1)
+                self.predictor = nn.Conv2d(d, 4, 1)
 
             def forward(self, x):
                 x1 = self.down_block_1(x)
@@ -78,7 +78,7 @@ class TrackNetBallDetector:
                 x = self.up_block_1(torch.cat([F.interpolate(x, scale_factor=2), x3], dim=1))
                 x = self.up_block_2(torch.cat([F.interpolate(x, scale_factor=2), x2], dim=1))
                 x = self.up_block_3(torch.cat([F.interpolate(x, scale_factor=2), x1], dim=1))
-                return torch.sigmoid(self.predictor(x))
+                return torch.sigmoid(self.predictor(x))[:, -1:, :, :]
 
         self.model = TrackNet()
         # Prefer the restricted weights-only loader: the upstream .pth file is
