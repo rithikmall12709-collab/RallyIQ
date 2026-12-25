@@ -151,7 +151,7 @@ For a public demo, use short clips and expect CPU processing to be slow. Streaml
 
 After running `Open_RallyIQ.bat` once and installing the dependencies, double-click `Open_RallyIQ_Live.bat` in the repository root. It opens a separate OpenCV window and processes a local webcam feed. Press `Q` or `Esc` in that window to exit.
 
-During the TrackNet background warm-up, keep the camera fixed and the court empty. Use a stable elevated camera angle. If the camera is not index 0, edit the launcher or run `python scripts/live_camera.py --camera 1`. Use `--skip-players` to focus compute on the ball model.
+During the TrackNet background warm-up, keep the camera fixed and the court empty. Use a stable elevated camera angle. If the camera is not index 0, edit the launcher or run `python scripts/live_camera.py --camera 1`. Use `--skip-players` to avoid player inference while keeping the ball detector active. With the TrackNet checkpoint installed, this disables YOLO entirely; without TrackNet, YOLO runs only the COCO sports-ball class. Live mode uses one YOLO forward pass per frame when both players and ball need YOLO detection.
 
 Live mode displays image-plane velocity in px/s, not physical mph. It does not estimate spin RPM, and it is not a full 3-D physics reconstruction. Performance depends on the local CPU/GPU and camera resolution. Hosted Streamlit deployments cannot access the visitor's webcam; this mode must run locally.
 
