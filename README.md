@@ -26,10 +26,13 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 ```mermaid
 flowchart TD
-    A[Match video] --> B[Frame sampling]
-    B --> C[YOLO11n: person + sports ball]
-    C --> D[Player and ball association]
-    D --> E[Manual court calibration / homography]
+    A[Match video] --> B[Source-frame ball inference + sampled frames]
+    B --> C[TrackNetV3 optional / YOLO fallback]
+    B --> D[YOLO player tracking + optional body pose]
+    C --> E[Temporal association + trajectory]
+    D --> F[Player tracking + movement metrics]
+    E --> G[Automatic court registration / homography]
+    F --> G
     E --> F[Candidate shot-event extraction]
     F --> G[Explainable tactical features]
     G --> H[Heuristic score or coach-trained regressor]
@@ -42,7 +45,7 @@ flowchart TD
 - **Player detection:** Ultralytics YOLO11n using the general-purpose COCO `person` class.
 - **Ball detection:** optional TrackNetV3 temporal heatmap checkpoint trained for racket-sports footage; falls back to COCO `sports ball` when the checkpoint is not installed.
 - **Player tracking:** greedy distance-based association with clip-local IDs.
-- **Court calibration:** automatic line-family detection with multi-frame consensus, confidence and manual correction; corners map image coordinates to an 8.23 m × 23.77 m court plane.
+- **Court calibration:** automatic line-family detection with multi-frame consensus, a heuristic line-evidence score, and optional manual correction; corners map image coordinates to an 8.23 m × 23.77 m court plane.
 - **Candidate shot events:** proximity windows are merged into probable contact events with estimated hitter and target.
 - **Tactical baseline:** explainable open-space, shot-depth, and court-margin heuristics produce a 0–100 baseline score.
 - **Coach feedback:** export candidate events for 1–5 coach ratings; compare the ratings with the baseline and observed point outcome labels.
@@ -84,7 +87,7 @@ The general-purpose COCO sports-ball class is not a tennis-specific detector. Ba
 
 Shot events, targets, and shot labels are candidate estimates for manual review. The current labels `serve candidate`, `volley candidate`, and `groundstroke candidate` are rough position-based guesses, not validated stroke recognition. The 0–100 tactical score is a transparent heuristic, not a probability or proof that a shot was good. It does not yet account for spin, velocity vector, player acceleration, opponent reachable area, rally score, or strategic risk preference.
 
-The app does not yet implement a temporal transformer, reinforcement-learning policy, automatic court-line detection, reliable impact/bounce localization, or a validated decision-quality model. Those are research directions, not completed features.
+The app does not yet implement a learned court-keypoint network, reliable impact/bounce localization, racket-pose estimation, validated stroke classification, a 3-D ball-flight reconstruction, a physical speed/spin estimator, or a validated decision-quality model. The automatic court detector is currently geometry-based; its line-evidence score is not a calibrated probability. Those are research directions, not completed features.
 
 ## Requirements
 
@@ -117,7 +120,7 @@ The first real inference run downloads `yolo11n.pt` if it is not already cached.
 
 ## Public demo safeguards
 
-The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 45 seconds and removes temporary upload and result files older than one hour when the app next runs.
+The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 45 seconds, gives each session a separate upload/result path, and provides a manual delete control. Temporary files are not currently removed by a background cleanup service; delete them from the app or remove the RallyIQ temporary folders when finished.
 
 When used locally, video processing happens on the user's computer. When hosted, uploaded video is sent to the hosting provider's server and may be temporarily stored there for processing. Do not upload private footage or videos of people who have not consented. These safeguards are basic demo controls, not a full privacy or multi-user security system.
 
@@ -139,10 +142,10 @@ The hosted version processes uploads on the host, not on the visitor's computer.
 1. Record from a fixed, elevated position with both singles sidelines and both baselines visible.
 2. Start with a 20–45 second clip, landscape orientation, and bright lighting.
 3. Upload the clip in RallyIQ.
-4. Select the four singles-court corners in this order: near-left, near-right, far-right, far-left.
-5. Verify that the green calibration outline follows the actual singles-court boundaries.
-6. Start at 4–8 sampled frames per second.
-7. Review the annotated replay and CSV exports. Reject false contacts and incorrect destinations before using the events as labels.
+4. Review the automatic court outline and its line-evidence score.
+5. Use the correction expander only if the green outline misses a court line; the corner order is near-left, near-right, far-right, far-left.
+6. Start at 8–12 sampled frames per second. With TrackNet installed, try 24–30 FPS if your hardware can keep up.
+7. Review the 2D ball trajectory, court projection, optional pose overlay, annotated replay, and CSV exports. Reject false contacts and incorrect destinations before using the events as labels.
 
 ## Testing
 
@@ -152,7 +155,7 @@ Run the current automated suite:
 python -m unittest discover -s tests -v
 ```
 
-The suite contains unit tests for court mapping, heuristic score bounds, and event extraction, plus a deterministic pipeline smoke test. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
+The suite currently contains 19 unit/integration tests covering court mapping, automatic court registration on a synthetic perspective court, image-plane kinematics, spin-quality gating, pose-to-player assignment, player movement metrics, heuristic scores, event extraction, and a deterministic end-to-end pipeline smoke test. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
 
 For the public RacketVision data, pretrained TrackNetV3 checkpoint, training recipe, licensing, and the limits on speed/spin measurements, see [`TRAINING.md`](TRAINING.md) and [`TEST_DATA.md`](TEST_DATA.md). The public RacketVision dataset is a useful next evaluation set. Report precision, recall, and pixel localization error only after matching RallyIQ samples to the ground-truth frame indices and coordinates.
 
