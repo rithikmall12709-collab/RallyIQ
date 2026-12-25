@@ -4,10 +4,10 @@
 
 ## Automated tests
 
-- Last fully completed green run: **95 tests passed** on Python 3.12 in [run 51744444208](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51744444208).
-- That run passed Python module compilation, the Streamlit `AppTest` startup smoke test, and the synthetic end-to-end MP4 pipeline test.
-- Its regression coverage includes court geometry and calibration validation, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, timestamp-aware sparse ball kinematics, event timing, LSTM training-FPS gating, safe weights-only model loading, account isolation, and private-data export/deletion.
-- Subsequent commits added tests for invalid observation timestamps and FPS-aware tracker expiry. The CI workflow now tests both Python 3.12 and the Python 3.14 local-launcher runtime; [the latest matrix run](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51745495500) is queued and has **not yet been verified**.
+- Latest completed dual-version matrix: **101 tests passed on Python 3.12 and 101 tests passed on Python 3.14** in [run 51745495500](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51745495500).
+- Both matrix jobs passed Python module compilation, the Streamlit `AppTest` startup smoke test, and the synthetic end-to-end MP4 pipeline test.
+- Regression coverage includes court geometry and calibration validation, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, timestamp-aware sparse ball kinematics, event timing, LSTM training-FPS gating, safe weights-only model loading, account isolation, private-data export/deletion, and cadence-aware tracker expiry.
+- Newer commits add streaming background estimation and timestamp-selected TrackNet inference for videos whose frame-count metadata is unavailable. Those additions are awaiting the current-head test run and are not included in the 101-test matrix result.
 
 ## Public-footage benchmark
 
