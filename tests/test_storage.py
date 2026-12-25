@@ -79,7 +79,7 @@ class AccountStorageTests(unittest.TestCase):
                 {"track_id": "player_1", "distance_m": 100.0, "distance_m_per_min": 75.0, "coverage_area_m2": 15.0},
                 {"track_id": "player_2", "distance_m": 140.0, "distance_m_per_min": 105.0, "coverage_area_m2": 25.0},
             ]},
-            [], [], self.db_path,
+            [{"event_id": "a"}, {"event_id": "b"}], [], self.db_path,
         )
         save_event_reviews(account["user_id"], "m1", [
             {"event_id": "a", "reviewed": True, "coach_rating": 4},
@@ -188,6 +188,44 @@ class AccountStorageTests(unittest.TestCase):
         self.assertIn('self_track_id', columns)
         self.assertIn('trajectory_events_json', columns)
         self.assertEqual(row[0], 'legacy-match')
+
+    def test_trajectory_change_candidates_are_persisted_and_exported(self):
+        account = create_user("player_trajectory", "trajectory-password-123", self.db_path)
+        trajectory_events = [{"trajectory_event_id": "TC0001", "timestamp_s": 1.2, "event_label": "near-player trajectory change"}]
+        save_match(
+            account["user_id"], "trajectory-match", "clip.mp4", {}, [],
+            [], self.db_path, trajectory_events=trajectory_events,
+        )
+        saved = list_matches(account["user_id"], db_path=self.db_path)
+        self.assertEqual(saved[0]["trajectory_events"], trajectory_events)
+        exported = export_user_data(account["user_id"], self.db_path)
+        self.assertEqual(exported["matches"][0]["trajectory_events"], trajectory_events)
+
+    def test_review_writes_require_valid_match_event_ids_and_rating_range(self):
+        first = create_user("player_review_owner", "review-password-123", self.db_path)
+        second = create_user("player_review_other", "other-password-123", self.db_path)
+        save_match(first["user_id"], "owned-match", "owned.mp4", {}, [{"event_id": "S1"}], [], self.db_path)
+        with self.assertRaises(ValueError):
+            save_event_reviews(second["user_id"], "owned-match", [{"event_id": "S1", "reviewed": True}], self.db_path)
+        with self.assertRaises(ValueError):
+            save_event_reviews(first["user_id"], "owned-match", [{"event_id": "not-an-event", "reviewed": True}], self.db_path)
+        with self.assertRaises(ValueError):
+            save_event_reviews(first["user_id"], "owned-match", [{"event_id": "S1", "coach_rating": 7}], self.db_path)
+        with self.assertRaises(ValueError):
+            save_event_reviews(first["user_id"], "owned-match", [{"event_id": "S1", "point_winner_id": 0}], self.db_path)
+        save_event_reviews(first["user_id"], "owned-match", [{"event_id": "S1", "coach_rating": 4, "point_winner_id": 2}], self.db_path)
+        self.assertEqual(len(list_event_reviews(first["user_id"], "owned-match", self.db_path)), 1)
+
+    def test_account_export_includes_more_than_one_hundred_matches(self):
+        account = create_user("player_many_matches", "many-matches-password-123", self.db_path)
+        for index in range(101):
+            save_match(
+                account["user_id"], f"match-{index:03d}", f"clip-{index:03d}.mp4",
+                {}, [], [], self.db_path,
+            )
+        exported = export_user_data(account["user_id"], self.db_path)
+        self.assertEqual(len(exported["matches"]), 101)
+
 
 if __name__ == "__main__":
     unittest.main()
