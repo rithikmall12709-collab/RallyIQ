@@ -49,6 +49,8 @@ from rallyiq.storage import (
     save_event_reviews,
     save_match,
     save_player_track,
+    save_coach_plan,
+    list_coach_plans,
 )
 from rallyiq.player_feedback_model import (
     delete_private_feedback_model,
@@ -1479,6 +1481,28 @@ if result:
                 f"contact candidates: {brief['candidate_shot_events']} · trajectory-change candidates: {brief['trajectory_change_candidates']}."
             )
 
+        plan_key = f"rallyiq_coach_plan_{session_key}"
+        if user_id:
+            with st.expander("My saved training plans", expanded=False):
+                saved_plans = list_coach_plans(user_id, limit=8)
+                if not saved_plans:
+                    st.caption("Plans saved to your player account will appear here.")
+                else:
+                    for saved_plan in saved_plans:
+                        saved_col, load_col = st.columns([4, 1])
+                        saved_col.markdown(f"**{saved_plan['focus']}**")
+                        saved_col.caption(
+                            f"{saved_plan['created_at'][:10]} · "
+                            f"{saved_plan['plan'].get('sessions_per_week', '—')} sessions/week · "
+                            f"{saved_plan['plan'].get('session_minutes', '—')} min/session"
+                        )
+                        if load_col.button("Load", key=f"load_coach_plan_{session_key}_{saved_plan['plan_id']}"):
+                            st.session_state[plan_key] = saved_plan["plan"]
+                            st.session_state[f"{plan_key}_saved_id"] = saved_plan["plan_id"]
+                            st.rerun()
+        else:
+            st.caption("Sign in or create a player account to save training plans across sessions and devices.")
+
         st.divider()
         st.markdown("#### Build your next practice week")
         with st.form(f"coach_plan_form_{session_key}"):
@@ -1498,7 +1522,6 @@ if result:
                 st.caption("The plan progresses from controlled repetitions to variation and point-like pressure.")
             generate_plan = st.form_submit_button("Build my practice plan", type="primary", width="stretch")
 
-        plan_key = f"rallyiq_coach_plan_{session_key}"
         if generate_plan:
             try:
                 st.session_state[plan_key] = build_training_plan(
@@ -1508,6 +1531,7 @@ if result:
                     experience_level=coach_level,
                     athlete_goal=coach_goal,
                 )
+                st.session_state.pop(f"{plan_key}_saved_id", None)
                 st.session_state[f"{plan_key}_error"] = None
             except Exception as exc:
                 st.session_state[f"{plan_key}_error"] = str(exc)
@@ -1516,6 +1540,17 @@ if result:
             st.error(f"Could not build the practice plan: {plan_error}")
         plan = st.session_state.get(plan_key)
         if plan:
+            if user_id and not st.session_state.get(f"{plan_key}_saved_id"):
+                if st.button("Save this plan to my player account", key=f"save_coach_plan_{session_key}"):
+                    try:
+                        saved_id = save_coach_plan(user_id, plan, match_key)
+                        st.session_state[f"{plan_key}_saved_id"] = saved_id
+                        st.success("Training plan saved to your private account.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not save your training plan: {exc}")
+            elif user_id:
+                st.caption("This plan is saved to your player account.")
             total_blocks = sum(1 + len(session["drills"]) for session in plan["sessions"])
             done_blocks = 0
             st.success(
@@ -1525,18 +1560,21 @@ if result:
             if plan.get("athlete_goal"):
                 st.write(f"**Goal:** {plan['athlete_goal']}")
             st.caption("Check off each block as you complete it. Completion marks stay in this browser session.")
+            plan_state_token = st.session_state.get(f"{plan_key}_saved_id") or hashlib.sha256(
+                json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()[:10]
             for session in plan["sessions"]:
                 with st.container(border=True):
                     st.markdown(f"**{session['title']}**")
                     st.caption(session["emphasis"])
                     warm = session["warmup"]
-                    if st.checkbox(f"{warm['name']} · {warm['minutes']} min", key=f"coach_done_{session_key}_{plan['focus']}_{session['number']}_warm"):
+                    if st.checkbox(f"{warm['name']} · {warm['minutes']} min", key=f"coach_done_{session_key}_{plan_state_token}_{session['number']}_warm"):
                         done_blocks += 1
                     st.caption(f"{warm['dose']}  \nCue: {warm['cue']}")
                     for drill_index, drill in enumerate(session["drills"]):
                         if st.checkbox(
                             f"{drill['name']} · {drill['minutes']} min",
-                            key=f"coach_done_{session_key}_{plan['focus']}_{session['number']}_{drill_index}",
+                            key=f"coach_done_{session_key}_{plan_state_token}_{session['number']}_{drill_index}",
                         ):
                             done_blocks += 1
                         st.write(drill["setup"])
