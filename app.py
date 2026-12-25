@@ -17,6 +17,15 @@ from scipy.stats import spearmanr
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
 from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
+from rallyiq.storage import (
+    authenticate_user,
+    create_user,
+    list_event_reviews,
+    list_matches,
+    profile_summary,
+    save_event_reviews,
+    save_match,
+)
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
 st.title("🎾 RallyIQ")
@@ -176,6 +185,87 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame, show_density: bool 
     )
     return fig
 
+
+
+def render_account_sidebar():
+    """Optional account login; guests can still analyze without saving history."""
+    with st.sidebar:
+        st.markdown("## Player account")
+        user_id = st.session_state.get("rallyiq_user_id")
+        username = st.session_state.get("rallyiq_username")
+
+        if user_id:
+            st.success(f"Signed in as {username}")
+            stats = profile_summary(user_id)
+            c1, c2 = st.columns(2)
+            c1.metric("Saved matches", stats["matches_saved"])
+            c2.metric("Review labels", stats["review_labels"])
+            if stats["median_track_distance_m"] is not None:
+                st.caption(
+                    f"Historical median tracked-player distance: "
+                    f"{stats['median_track_distance_m']:.1f} m"
+                )
+            with st.expander("My saved match history"):
+                history = list_matches(user_id, limit=10)
+                if history:
+                    rows = [
+                        {
+                            "Date": match["created_at"][:10],
+                            "Video": match["video_name"],
+                            "Candidate events": match["summary"].get("candidate_shot_events", 0),
+                        }
+                        for match in history
+                    ]
+                    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+                else:
+                    st.caption("Your saved matches will appear here.")
+            if st.button("Sign out", key="rallyiq_sign_out"):
+                st.session_state.pop("rallyiq_user_id", None)
+                st.session_state.pop("rallyiq_username", None)
+                st.rerun()
+            st.caption("Saved summaries and review labels are scoped to this account. Uploaded videos are not stored in the account database.")
+            return user_id
+
+        st.caption("Guest mode: analysis works normally, but match history and labels are not saved between sessions.")
+        mode = st.radio(
+            "Account options",
+            ["Guest", "Create account", "Sign in"],
+            index=0,
+            key="rallyiq_account_mode",
+        )
+        if mode == "Create account":
+            with st.form("rallyiq_create_account_form"):
+                new_username = st.text_input("Username", max_chars=32)
+                new_password = st.text_input("Password (10+ characters)", type="password")
+                submitted = st.form_submit_button("Create account")
+            if submitted:
+                try:
+                    account = create_user(new_username, new_password)
+                    st.session_state["rallyiq_user_id"] = account["user_id"]
+                    st.session_state["rallyiq_username"] = account["username"]
+                    st.session_state.pop("rallyiq_account_mode", None)
+                    st.success("Account created.")
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+        elif mode == "Sign in":
+            with st.form("rallyiq_sign_in_form"):
+                login_username = st.text_input("Username")
+                login_password = st.text_input("Password", type="password")
+                submitted = st.form_submit_button("Sign in")
+            if submitted:
+                account = authenticate_user(login_username, login_password)
+                if account is None:
+                    st.error("Username or password is incorrect.")
+                else:
+                    st.session_state["rallyiq_user_id"] = account["user_id"]
+                    st.session_state["rallyiq_username"] = account["username"]
+                    st.session_state.pop("rallyiq_account_mode", None)
+                    st.rerun()
+        return None
+
+
+user_id = render_account_sidebar()
 
 deletion_complete = st.session_state.pop("rallyiq_deletion_complete", False)
 deletion_error = st.session_state.pop("rallyiq_deletion_error", None)
