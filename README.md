@@ -17,7 +17,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 - **Automatic court registration:** first tries an optional trained 14-landmark ResNet-18 heatmap model, then falls back to multi-frame OpenCV line-family geometry. Both report uncalibrated evidence scores; weak registration requires manual verification. The learned model can be trained on the public 8,841-image court-keypoint dataset using `scripts/train_court_keypoints.py`.
 - **Temporal ball model:** can load the official RacketVision TrackNetV3 checkpoint from `models/racketvision/balltrack_best.pth`. The model is optional; without it the app falls back to the general-purpose YOLO sports-ball class.
 - **Source-frame ball inference:** TrackNet processes consecutive source frames before the lower-rate player-analysis samples are selected.
-- **Trajectory review:** TrackNet can observe each source frame (typically 25–60 FPS) while player analysis uses a lower sampling rate. RallyIQ smooths the image-space path, explicitly marks short-gap interpolation, computes apparent image velocity/direction/acceleration, and exports a source-frame CSV. These are not a 3-D flight reconstruction or radar-calibrated mph.
+- **Trajectory review:** TrackNet can observe each source frame (typically 25–60 FPS) while player analysis uses a lower sampling rate. RallyIQ smooths the image-space path, explicitly marks short-gap interpolation, computes apparent image velocity/direction/acceleration, and exports a source-frame CSV. An optional public-footage-trained LSTM forecasts five future image-space positions from the previous 20 frames. These are not a 3-D flight reconstruction or radar-calibrated mph.
 - **Optional player pose:** Ultralytics COCO pose estimates 17 body keypoints on sampled frames, draws a skeleton overlay, and exports keypoints. A derived player-movement summary uses court-plane foot positions; it is not a biomechanical stroke assessment.
 - **Spin honesty gate:** the app reports why spin is unavailable rather than inventing RPM. Specialized high-speed capture and visible ball-seam motion are prerequisites; a validated spin estimator is not yet implemented.
 - **Aesthetic refresh:** dark court-inspired Match Lab interface, confidence/status indicators, and dedicated map, trajectory, event, replay, and coach-review tabs.
@@ -25,24 +25,27 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 ## Public model training
 
 - Ball model: see [TRAINING.md](TRAINING.md) for the public RacketVision tennis subset, official TrackNetV3 checkpoint, and optional fine-tuning workflow.
-- Court model: `python scripts/train_court_keypoints.py --download --epochs 35 --batch-size 8` downloads the 7.26 GB public 14-landmark dataset and trains a court-keypoint model. It writes to `models/court_keypoints/court_keypoints_best.pt`. A compatible PyTorch/torchvision installation and preferably an NVIDIA GPU are recommended.
-- Training is optional; no model is automatically trained from user uploads. The pretrained TrackNet checkpoint can be downloaded in the app. The learned court model becomes active only after local training creates its checkpoint.
+- Court model: `python scripts/train_court_keypoints.py --download --epochs 35 --batch-size 8` downloads the 7.26 GB public 14-landmark dataset and trains a court-keypoint model. It writes to `models/court_keypoints/court_keypoints_best.pt`.
+- Trajectory model: `python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256` trains a ball-only LSTM on the public RacketVision tennis annotations. It forecasts 5 future image positions from 20 observations and writes `models/trajectory/ball_lstm_best.pt`.
+- Training is optional; no model is automatically trained from user uploads. The pretrained TrackNet checkpoint can be downloaded in the app. Court and trajectory models become active only after local training creates their checkpoints. See [TRAINING.md](TRAINING.md).
 
 ## System architecture
 
 ```mermaid
 flowchart TD
-    A[Match video] --> B[Source-frame ball inference + sampled frames]
-    B --> C[TrackNetV3 optional / YOLO fallback]
-    B --> D[YOLO player tracking + optional body pose]
-    C --> E[Temporal association + trajectory]
-    D --> F[Player tracking + movement metrics]
-    E --> G[Automatic court registration / homography]
-    F --> G
-    E --> F[Candidate shot-event extraction]
-    F --> G[Explainable tactical features]
-    G --> H[Heuristic score or coach-trained regressor]
-    H --> I[Interactive review + CSV / JSON / MP4 exports]
+    A[Match video] --> B[Source-frame ball inference]
+    A --> C[Sampled player frames]
+    B --> D[TrackNetV3 optional / YOLO fallback]
+    C --> E[YOLO player tracking + optional body pose]
+    D --> F[Ball trajectory + image kinematics]
+    E --> G[Player tracks + movement metrics]
+    F --> H[Automatic court registration]
+    G --> H
+    F --> I[Optional LSTM future-path forecast]
+    H --> J[Candidate shot-event extraction]
+    J --> K[Explainable tactical features]
+    K --> L[Heuristic score or coach-trained regressor]
+    L --> M[Interactive review + CSV / JSON / MP4 exports]
 ```
 
 ## What the MVP does
