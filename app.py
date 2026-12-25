@@ -98,16 +98,20 @@ st.markdown(
     <div class="rally-hero">
       <div class="rally-eyebrow">Tennis performance intelligence</div>
       <h1 style="margin:4px 0 0 0">RallyIQ <span style="color:#8be6b7">/</span> Match Lab</h1>
-      <div class="rally-sub">From raw match footage to court geometry, ball trajectories, and evidence-backed tactical review.</div>
+      <div class="rally-sub">A complete tennis development workspace: calibrate your court, review match evidence, understand movement, and build your next practice week.</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 st.markdown(
-    "Upload a match or practice video. RallyIQ attempts automatic court registration, "
-    "tracks players and the ball, and produces reviewable trajectory and tactical outputs. "
+    "Upload a match or practice clip to create a video-based report, inspect player movement, review uncertain events, "
+    "and turn the session into a focused training plan. "
     "**Local processing stays on your computer. Hosted processing uploads the video to the host.** "
     "Only use footage you have permission to analyze."
+)
+st.markdown(
+    '<div class="rally-workflow"><span><b>01</b> Upload footage</span><span><b>02</b> Calibrate the court</span><span><b>03</b> Review your match</span><span><b>04</b> Train with Coach</span></div>',
+    unsafe_allow_html=True,
 )
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -1469,9 +1473,9 @@ if result:
                     st.warning(warning)
             else:
                 st.success("No major data-quality warning was raised for this clip. This still does not validate detector accuracy or shot classification.")
+            analysis_rate_label = "—" if brief["analysis_fps"] is None else f"{brief['analysis_fps']:.1f} FPS"
             st.caption(
-                f"Analyzed frames: {brief['analyzed_frames']:,} · analysis cadence: "
-                f"{'—' if brief['analysis_fps'] is None else f'{brief['analysis_fps']:.1f} FPS'} · "
+                f"Analyzed frames: {brief['analyzed_frames']:,} · analysis cadence: {analysis_rate_label} · "
                 f"contact candidates: {brief['candidate_shot_events']} · trajectory-change candidates: {brief['trajectory_change_candidates']}."
             )
 
