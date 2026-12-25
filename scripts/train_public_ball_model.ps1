@@ -36,7 +36,7 @@ Write-Host "Downloading the official pretrained TrackNetV3 checkpoint..." -Foreg
 conda run -n rallyiq-racketvision python (Join-Path $thirdParty "source\download_checkpoints.py") --module BallTrack --root (Join-Path $thirdParty "source")
 
 $preprocess = Join-Path $thirdParty "source\DataPreprocess"
-conda run -n rallyiq-racketvision python (Join-Path $preprocess "extract_frames.py") --data_root $dataDir --sport tennis
+conda run -n rallyiq-racketvision python (Join-Path $preprocess "extract_frames.py") --data_root $dataDir --sports tennis
 conda run -n rallyiq-racketvision python (Join-Path $preprocess "create_median.py") --data_root $dataDir --sport tennis
 
 $ballTrack = Join-Path $thirdParty "source\BallTrack"
@@ -45,7 +45,7 @@ $base = Get-Content (Join-Path $ballTrack "configs\tracknetv3_base.py") -Raw
 $base = $base.Replace("for sport in ['badminton', 'tabletennis', 'tennis']:", "for sport in ['tennis']:")
 $base = $base.Replace("max_epochs=2", "max_epochs=12")
 $base = $base.Replace("load_from = None", "load_from = 'checkpoints/balltrack_best.pth'")
-Set-Content -Path $config -Value $base -Encoding utf8
+[System.IO.File]::WriteAllText($config, $base, (New-Object System.Text.UTF8Encoding($false)))
 
 Push-Location $ballTrack
 try {
