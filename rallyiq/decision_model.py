@@ -62,5 +62,10 @@ def apply_decision_scores(events, model_path: str | Path = DEFAULT_MODEL_PATH):
             return events
 
     events["decision_score"] = events["baseline_score"]
-    events["score_source"] = "heuristic baseline"
+    has_score = np.isfinite(events["decision_score"])
+    events["score_source"] = np.where(
+        has_score,
+        "heuristic baseline",
+        "unavailable: no confirmed bounce or landing point",
+    )
     return events
