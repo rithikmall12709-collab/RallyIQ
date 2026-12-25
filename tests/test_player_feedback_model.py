@@ -10,6 +10,7 @@ from rallyiq.player_feedback_model import (
     personal_model_directory,
     personal_model_path,
     predict_private_coach_ratings,
+    predict_private_self_track_coach_ratings,
     _feature_frame,
     train_private_feedback_model,
 )
