@@ -111,6 +111,7 @@ class TrackNetBallDetector:
             np.dtype,
             _reconstruct,
             scalar,
+            getattr,
             # NumPy 2 moved these functions to numpy._core, while this
             # checkpoint was serialized with the legacy numpy.core names.
             (_reconstruct, "numpy.core.multiarray._reconstruct"),
