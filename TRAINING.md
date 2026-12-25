@@ -74,6 +74,12 @@ python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision --c
 
 This reports test ADE/FDE on a 1920×1080 reference canvas for both the LSTM and constant-velocity baseline. Do not use the test result to tune hyperparameters; keep the checkpoint, dataset revision, and metric output together for reproducibility.
 
+## Inference modes and performance
+
+The uploaded-video pipeline performs an offline first pass with TrackNetV3, batching four consecutive-frame windows per model forward pass. It then reopens the video for sampled player detection, optional pose, track construction, and annotated replay generation. This keeps ball observations at source-frame rate without issuing one expensive TrackNet forward pass per decoded frame.
+
+The experimental local webcam monitor remains sequential: each current frame is evaluated from the preceding four frames. This minimizes live latency and avoids waiting for a batch to fill. For a CPU-only machine, expect the offline TrackNet pass to be slower than YOLO at the same video duration; a CUDA device is recommended for longer clips.
+
 ## Court detection
 
 Without a trained checkpoint, automatic court registration uses multi-frame OpenCV line-family geometry. When `models/court_keypoints/court_keypoints_best.pt` exists, the learned 14-landmark detector is attempted first and the geometry detector remains the fallback. Both approaches can fail on camera pans, extreme oblique views, indoor glare, ads, partial courts, doubles-only views, and heavy occlusion. When registration evidence is weak, inspect and correct the boundaries manually.
