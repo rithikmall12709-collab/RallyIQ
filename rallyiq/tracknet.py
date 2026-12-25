@@ -6,6 +6,7 @@ download, fine-tuning, and evaluation instructions.
 from __future__ import annotations
 
 from collections import deque
+import os
 from pathlib import Path
 
 import cv2
@@ -42,6 +43,19 @@ class TrackNetBallDetector:
         self.device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.threshold = float(threshold)
         self.width, self.height, self.sequence = 512, 288, 4
+        self.channels_last = True
+        self.mixed_precision = self.device.type == "cuda"
+        self.cpu_threads = None
+        if self.device.type == "cpu":
+            requested_threads = os.getenv("RALLYIQ_TRACKNET_CPU_THREADS")
+            try:
+                thread_count = int(requested_threads) if requested_threads else min(4, os.cpu_count() or 1)
+            except ValueError as exc:
+                raise ValueError("RALLYIQ_TRACKNET_CPU_THREADS must be a positive integer.") from exc
+            if thread_count < 1:
+                raise ValueError("RALLYIQ_TRACKNET_CPU_THREADS must be a positive integer.")
+            torch.set_num_threads(thread_count)
+            self.cpu_threads = thread_count
 
         class ConvBlock(nn.Module):
             def __init__(self, in_channels, out_channels):
@@ -132,7 +146,15 @@ class TrackNetBallDetector:
             raise ValueError("TrackNet checkpoint does not contain a state dictionary.")
         state = {key.removeprefix("module."): value for key, value in checkpoint_data.items() if hasattr(value, "shape")}
         self.model.load_state_dict(state, strict=True)
-        self.model.to(self.device).eval()
+        if self.channels_last:
+            self.model.to(self.device, memory_format=torch.channels_last)
+        else:
+            self.model.to(self.device)
+        self.model.eval()
+        if self.device.type == "cuda":
+            # TrackNet receives fixed-size windows, so cuDNN can benchmark
+            # convolution kernels once and reuse the selected algorithms.
+            torch.backends.cudnn.benchmark = True
 
     def _predict_resized_batch(
         self,
@@ -165,8 +187,15 @@ class TrackNetBallDetector:
 
         tensor_array = np.stack([batch[index] for index in valid_indices]).astype(np.float32)
         tensor = self.torch.from_numpy(tensor_array).to(self.device)
+        if getattr(self, "channels_last", False):
+            tensor = tensor.contiguous(memory_format=self.torch.channels_last)
         with self.torch.inference_mode():
-            heatmaps = self.model(tensor)[:, 0].detach().cpu().numpy()
+            if getattr(self, "mixed_precision", False) and self.device.type == "cuda":
+                with self.torch.autocast(device_type="cuda", dtype=self.torch.float16):
+                    heatmap_tensor = self.model(tensor)[:, 0]
+            else:
+                heatmap_tensor = self.model(tensor)[:, 0]
+            heatmaps = heatmap_tensor.float().detach().cpu().numpy()
 
         output = [None] * len(frame_windows)
         scale_x = output_width / float(self.width)
