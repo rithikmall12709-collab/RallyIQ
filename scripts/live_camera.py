@@ -28,7 +28,7 @@ from rallyiq.court_detection import detect_court_in_frame
 from rallyiq.detection import BoxDetection, YoloDetector
 from rallyiq.pipeline import _draw_overlay, _filter_singles_player_detections
 from rallyiq.tracknet import TrackNetBallDetector, previous_frame_window
-from rallyiq.tracking import BallTracker, PlayerTracker
+from rallyiq.tracking import BallTracker, PlayerTracker, max_update_gap_for_seconds
 
 
 def estimate_image_velocity(history: deque):
@@ -97,7 +97,10 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
-    fps_source = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+    fps_source = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    if not math.isfinite(fps_source) or fps_source <= 0:
+        fps_source = 30.0
+        print("Camera did not report a valid FPS; using a 30 FPS tracker-timebase fallback.")
     checkpoint = ROOT / "models" / "racketvision" / "balltrack_best.pth"
     tracknet = None
     model_name = "YOLO COCO fallback"
@@ -114,8 +117,12 @@ def main():
         weights="yolo11n.pt", confidence=args.confidence, image_size=640, device=device
     ) if needs_yolo else None
 
-    player_tracker = PlayerTracker()
-    ball_tracker = BallTracker()
+    player_tracker = PlayerTracker(
+        max_missed=max_update_gap_for_seconds(fps_source, grace_seconds=0.8)
+    )
+    ball_tracker = BallTracker(
+        max_prediction_gap=max_update_gap_for_seconds(fps_source, grace_seconds=0.267)
+    )
     history_frames = deque(maxlen=4)
     ball_history = deque(maxlen=12)
     position_trail = deque(maxlen=35)
