@@ -8,7 +8,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 - Live application: not deployed yet. Follow [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) to connect Streamlit Community Cloud and publish the app. See [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) for the exact deployment and smoke-test steps.
 - Portfolio page: [`docs/index.html`](docs/index.html) (enable GitHub Pages from the `docs/` folder to publish it).
-- Automated public-footage benchmarks: [baseline YOLO benchmark](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml), [YOLO vs. TrackNetV3 comparison](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml), and court-registration evaluation against a manually estimated reference quadrilateral.
+- Automated public-footage benchmarks: [baseline YOLO benchmark](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml), [YOLO vs. TrackNetV3 comparison](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml), and [standalone court-registration evaluation](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/court-registration-benchmark.yml) against a manually estimated reference quadrilateral.
 - Source code: this GitHub repository.
 - Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
@@ -18,7 +18,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 - **Automatic court registration:** first tries an optional trained 14-landmark ResNet-18 heatmap model, then falls back to multi-frame OpenCV line-family geometry. Both report uncalibrated evidence scores; weak registration requires manual verification. The learned model can be trained on the public 8,841-image court-keypoint dataset using `scripts/train_court_keypoints.py`.
 - **Temporal ball model:** can load the official RacketVision TrackNetV3 checkpoint from `models/racketvision/balltrack_best.pth`. The model is optional; without it the app falls back to the general-purpose YOLO sports-ball class.
-- **Source-frame ball inference:** TrackNet processes consecutive source frames before the lower-rate player-analysis samples are selected.
+- **Source-frame ball inference:** offline TrackNet inference batches four consecutive-frame windows at a time before lower-rate player-analysis sampling. The local webcam monitor retains single-window inference to minimize latency.
 - **Trajectory review:** TrackNet can observe each source frame (typically 25–60 FPS) while player analysis uses a lower sampling rate. RallyIQ smooths the image-space path, explicitly marks short-gap interpolation, computes apparent image velocity/direction/acceleration, and exports a source-frame CSV. An optional public-footage-trained LSTM forecasts five future image-space positions from the previous 20 frames. These are not a 3-D flight reconstruction or radar-calibrated mph.
 - **Optional player pose:** Ultralytics COCO pose estimates 17 body keypoints on sampled frames, draws a skeleton overlay, and exports keypoints. A derived player-movement summary uses court-plane foot positions; it is not a biomechanical stroke assessment.
 - **Spin honesty gate:** the app reports why spin is unavailable rather than inventing RPM. Specialized high-speed capture and visible ball-seam motion are prerequisites; a validated spin estimator is not yet implemented.
