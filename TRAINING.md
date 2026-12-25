@@ -105,4 +105,4 @@ When that checkpoint exists, RallyIQ will attempt learned 14-point registration 
 
 ## Real-time wording
 
-RallyIQ currently analyzes uploaded clips and generates a near-real-time replay. It is not a live court-side camera feed. Live inference would require a streaming capture interface, bounded frame queues, GPU scheduling, and a separate performance budget.
+RallyIQ has two separate operating modes: the Streamlit app analyzes uploaded clips and generates a near-real-time replay; `scripts/live_camera.py` provides an experimental local OpenCV webcam monitor on the user's computer. The live mode is not part of the hosted Streamlit app and does not currently save live sessions or provide match-level event analytics. It displays apparent image-plane velocity only.
