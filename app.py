@@ -35,6 +35,7 @@ from rallyiq.storage import (
     save_player_track,
 )
 from rallyiq.player_feedback_model import (
+    delete_private_feedback_model,
     load_private_feedback_model,
     predict_private_self_track_coach_ratings,
     train_private_feedback_model,
@@ -819,6 +820,18 @@ if result:
                     st.error(f"Your private model could not be loaded: {private_model_error}. A new model can replace it after a successful training run.")
                 else:
                     st.caption("Training unlocks after 30 coach-rated, confirmed self-hit events across at least 3 matches.")
+                if private_model or private_model_error:
+                    with st.expander("Delete my private coach-rating model"):
+                        st.warning("This removes only your private model file. Your match history and coach labels remain available, so you can retrain later.")
+                        confirm_model_delete = st.checkbox("I understand the private model will be deleted", key=f"confirm_private_model_delete_{user_id}")
+                        if st.button("Delete private model", disabled=not confirm_model_delete, key=f"delete_private_model_{user_id}"):
+                            try:
+                                delete_private_feedback_model(user_id)
+                                st.session_state.pop(training_result_key, None)
+                                st.success("Private coach-rating model deleted. Your saved labels and match history were kept.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Could not delete your private model: {exc}")
                 if not historical:
                     st.info("Save your player track in this match to start your private development history.")
             else:
