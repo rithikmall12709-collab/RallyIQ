@@ -12,6 +12,17 @@ import cv2
 import numpy as np
 
 
+def load_court_checkpoint_safely(torch, checkpoint: str | Path):
+    """Load tensor weights only; never fall back to unrestricted pickle."""
+    try:
+        return torch.load(str(checkpoint), map_location="cpu", weights_only=True)
+    except TypeError as exc:
+        raise RuntimeError(
+            "This PyTorch version does not support safe weights-only checkpoint loading. "
+            "Upgrade PyTorch before using the court-keypoint model."
+        ) from exc
+
+
 def court_quad_from_keypoints(keypoints, width: int, height: int):
     """Convert the 14-point reference layout to near-left/right, far-right/left.
 
@@ -100,13 +111,7 @@ class CourtKeypointDetector:
         self.torch = torch
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.model = build_court_keypoint_model(pretrained=False)
-        try:
-            package = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
-        except TypeError as exc:
-            raise RuntimeError(
-                "This PyTorch version does not support safe weights-only checkpoint loading. "
-                "Upgrade PyTorch before using the court-keypoint model."
-            ) from exc
+        package = load_court_checkpoint_safely(torch, checkpoint)
         state = package.get("state_dict", package) if isinstance(package, dict) else package
         if not isinstance(state, dict):
             raise ValueError("Court-keypoint checkpoint does not contain a state dictionary.")
