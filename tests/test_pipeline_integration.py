@@ -9,7 +9,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -53,6 +53,22 @@ class FakeDetector:
 
 
 class PipelineIntegrationTests(unittest.TestCase):
+    def test_pipeline_rejects_missing_source_fps_metadata(self):
+        fake_capture = Mock()
+        fake_capture.isOpened.return_value = True
+        fake_capture.get.return_value = 0.0
+        with patch("rallyiq.pipeline.cv2.VideoCapture", return_value=fake_capture):
+            with tempfile.TemporaryDirectory() as temp_dir:
+                with self.assertRaisesRegex(RuntimeError, "valid frame rate"):
+                    run_analysis(
+                        video_path=Path(temp_dir) / "metadata_missing.mp4",
+                        court_points=[(40, 220), (280, 220), (240, 20), (80, 20)],
+                        output_dir=Path(temp_dir) / "results",
+                        sample_fps=8.0,
+                        device="cpu",
+                    )
+        fake_capture.release.assert_called_once()
+
     def test_pipeline_writes_video_and_structured_exports(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
