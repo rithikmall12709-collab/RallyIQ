@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
 from rallyiq.decision_model import apply_decision_scores, baseline_decision_score
-from rallyiq.events import build_track_table, extract_shot_events
+from rallyiq.events import _target_ball, build_track_table, extract_shot_events
 from rallyiq.detection import BoxDetection
 from rallyiq.pipeline import _filter_singles_player_detections
 from rallyiq.tracking import BallTracker, PlayerTracker
@@ -28,6 +28,20 @@ class RallyIQCoreTests(unittest.TestCase):
     def test_court_mapper_rejects_duplicate_or_collapsed_corners(self):
         with self.assertRaisesRegex(ValueError, "area is too small|too close together|convex quadrilateral"):
             CourtMapper([(100, 900), (100, 900), (700, 100), (300, 100)])
+
+    def test_shot_destination_uses_actual_timestamps_at_irregular_sample_rates(self):
+        timestamps = [0.0, 0.12, 0.20, 0.32, 0.40, 0.52, 0.60, 0.72, 0.80, 0.92, 1.0, 1.12]
+        frames = [
+            {
+                "timestamp_s": timestamp,
+                "ball": (index * 10.0, index * 2.0),
+            }
+            for index, timestamp in enumerate(timestamps)
+        ]
+        target, elapsed = _target_ball(frames, 0, sample_fps=12.0)
+        # The last three observations inside 0.30–1.10 s occur at 0.80, 0.92 and 1.00 s.
+        self.assertEqual(target, (90.0, 18.0))
+        self.assertAlmostEqual(elapsed, 1.0, places=6)
 
     def test_baseline_score_bounds(self):
         score = baseline_decision_score(80, 70, 60)
