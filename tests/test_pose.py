@@ -44,5 +44,19 @@ class PoseAndMovementTests(unittest.TestCase):
 
 
 
+    def test_distance_per_minute_excludes_long_detection_gaps(self):
+        tracks = pd.DataFrame([
+            {"object_type": "player", "track_id": "player_3", "timestamp_s": 0.0, "court_x": 1.0, "court_y": 2.0},
+            {"object_type": "player", "track_id": "player_3", "timestamp_s": 0.5, "court_x": 2.0, "court_y": 2.0},
+            # This 1.5-second interval is excluded from distance and duration.
+            {"object_type": "player", "track_id": "player_3", "timestamp_s": 2.0, "court_x": 100.0, "court_y": 2.0},
+            {"object_type": "player", "track_id": "player_3", "timestamp_s": 2.5, "court_x": 101.0, "court_y": 2.0},
+        ])
+        result = player_movement_metrics(tracks).iloc[0]
+        self.assertAlmostEqual(result["tracked_duration_s"], 1.0)
+        self.assertAlmostEqual(result["distance_m"], 2.0)
+        self.assertAlmostEqual(result["distance_m_per_min"], 120.0)
+
+
 if __name__ == "__main__":
     unittest.main()
