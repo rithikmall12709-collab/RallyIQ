@@ -23,7 +23,7 @@ The latest controlled ball-localization comparison uses one 8-second, 1920×1080
 
 TrackNetV3 achieved about 2.17× the F1 and 3.28× the recall on this small sample. YOLO had a slightly lower mean localization error among its matched detections. Full protocol and limitations are in [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
 
-The selected-timestamp inference optimization reduced TrackNet model calls from 200 to 50 (75% fewer) on the same 8-second clip. The measured TrackNet pre-pass fell from 389.422 seconds to 75.054 seconds (5.19× faster), but still processed only 0.67 predictions per second on the GitHub CPU runner. This is not real-time performance.
+The selected-timestamp inference optimization reduced TrackNet model calls from 200 to 50 (75% fewer) on the same 8-second clip. Two successful sampled CPU runs took 43.904 and 75.054 seconds, corresponding to 1.14 and 0.67 predictions per second. The earlier full-source baseline took 389.422 seconds, so the first sampled run was 5.19× faster. The 43.9–75.1-second spread reflects GitHub-hosted CPU runner variability; both sampled runs remain 5.5–9.3× slower than the selected 6.25 FPS analysis cadence and are not real-time.
 
 The automatic court-registration diagnostic had a mean corner error of 262.03 px against a manually estimated reference quadrilateral. That reference is not official ground truth; the result nevertheless supports keeping visual user confirmation in the workflow.
 
