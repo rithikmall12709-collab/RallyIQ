@@ -43,29 +43,40 @@ def load_trained_model(path: str | Path = DEFAULT_MODEL_PATH):
 
 
 def apply_decision_scores(events, model_path: str | Path = DEFAULT_MODEL_PATH):
-    """Add model score columns; coach-trained output is scaled from 1-5 to 0-100."""
+    """Score only events explicitly marked eligible by validated landing evidence.
+
+    Candidate-contact proximity or an airborne point projected onto the floor is
+    not sufficient. This gate applies equally to the heuristic and learned
+    model so an optional model cannot silently score incomplete evidence.
+    """
     if events.empty:
         events["decision_score"] = []
         events["score_source"] = []
         return events
 
+    eligible = (
+        events["score_eligible"].fillna(False).astype(bool)
+        if "score_eligible" in events.columns
+        else np.zeros(len(events), dtype=bool)
+    )
+    events["decision_score"] = np.nan
+    events["score_source"] = "unavailable: no confirmed bounce or landing evidence"
+    if not bool(np.any(eligible)):
+        return events
+
     bundle = load_trained_model(model_path)
     if bundle is not None:
         features = bundle.get("features", FEATURE_COLUMNS)
-        available = [column for column in features if column in events.columns]
-        if len(available) == len(features):
-            matrix = events[features].replace([np.inf, -np.inf], np.nan)
+        if all(column in events.columns for column in features):
+            matrix = events.loc[eligible, features].replace([np.inf, -np.inf], np.nan)
             matrix = matrix.fillna(matrix.median()).fillna(0.0)
             predicted_rating = bundle["model"].predict(matrix)
-            events["decision_score"] = np.clip(predicted_rating * 20.0, 0, 100)
-            events["score_source"] = "coach-trained model"
+            events.loc[eligible, "decision_score"] = np.clip(predicted_rating * 20.0, 0, 100)
+            events.loc[eligible, "score_source"] = "coach-trained model"
             return events
 
-    events["decision_score"] = events["baseline_score"]
-    has_score = np.isfinite(events["decision_score"])
-    events["score_source"] = np.where(
-        has_score,
-        "heuristic baseline",
-        "unavailable: no confirmed bounce or landing point",
-    )
+    events.loc[eligible, "decision_score"] = events.loc[eligible, "baseline_score"]
+    valid = eligible & np.isfinite(events["decision_score"].to_numpy(dtype=float))
+    events.loc[valid, "score_source"] = "heuristic baseline"
+    events.loc[eligible & ~valid, "score_source"] = "unavailable: validated scoring features missing"
     return events
