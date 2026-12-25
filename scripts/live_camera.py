@@ -51,18 +51,20 @@ def estimate_image_velocity(history: deque):
 def draw_hud(frame, fps, speed, direction, ball_confidence, model_name, court_status, camera_warning):
     font = cv2.FONT_HERSHEY_SIMPLEX
     panel = frame.copy()
-    cv2.rectangle(panel, (12, 12), (500, 172), (7, 25, 22), -1)
+    cv2.rectangle(panel, (12, 12), (520, 196), (7, 25, 22), -1)
     cv2.addWeighted(panel, 0.80, frame, 0.20, 0, frame)
     cv2.putText(frame, "RALLYIQ  /  LIVE COURT", (28, 40), font, 0.72, (140, 235, 185), 2, cv2.LINE_AA)
     cv2.putText(frame, f"Processing: {fps:4.1f} FPS", (28, 70), font, 0.58, (240, 245, 242), 1, cv2.LINE_AA)
-    cv2.putText(frame, f"Ball model: {model_name}", (28, 98), font, 0.48, (215, 230, 223), 1, cv2.LINE_AA)
+    cv2.putText(frame, f"Ball model: {model_name}", (28, 96), font, 0.47, (215, 230, 223), 1, cv2.LINE_AA)
+    court_text = f"Court: {court_status}"
+    cv2.putText(frame, court_text[:78], (28, 120), font, 0.43, (150, 215, 180), 1, cv2.LINE_AA)
     if speed is None:
         velocity_text = "Apparent velocity: waiting for stable detections"
     else:
         velocity_text = f"Apparent velocity: {speed:,.0f} px/s  |  direction {direction:5.1f} deg"
-    cv2.putText(frame, velocity_text, (28, 127), font, 0.48, (125, 205, 255), 1, cv2.LINE_AA)
+    cv2.putText(frame, velocity_text, (28, 147), font, 0.45, (125, 205, 255), 1, cv2.LINE_AA)
     spin_text = "Physical mph: unavailable  |  Spin RPM: unavailable"
-    cv2.putText(frame, spin_text, (28, 151), font, 0.44, (190, 195, 190), 1, cv2.LINE_AA)
+    cv2.putText(frame, spin_text, (28, 173), font, 0.42, (190, 195, 190), 1, cv2.LINE_AA)
     if camera_warning:
         cv2.putText(frame, camera_warning[:80], (20, frame.shape[0] - 38), font, 0.52, (0, 180, 255), 2, cv2.LINE_AA)
     cv2.putText(frame, "Press Q or ESC to quit", (20, frame.shape[0] - 14), font, 0.45, (225, 235, 230), 1, cv2.LINE_AA)
@@ -156,7 +158,7 @@ def main():
                     court_status = "court boundaries not registered; player filter disabled"
 
             if tracknet is not None and median_background is None:
-                warmup_frames.append(frame.copy())
+                warmup_frames.append(cv2.resize(frame, (512, 288)))
                 warmup_display = frame.copy()
                 remaining = max(0, args.warmup_frames - len(warmup_frames))
                 cv2.putText(
@@ -182,7 +184,7 @@ def main():
                 cv2.imshow("RallyIQ Live", warmup_display)
                 if len(warmup_frames) >= max(4, args.warmup_frames):
                     median_background = np.median(
-                        np.stack([cv2.resize(image, (512, 288)) for image in warmup_frames]),
+                        np.stack(warmup_frames, axis=0),
                         axis=0,
                     ).astype(np.uint8)
                     print("Background ready. Live inference started.")
