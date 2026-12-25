@@ -381,28 +381,70 @@ if not cap.isOpened():
 width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
 height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 source_fps = float(cap.get(cv2.CAP_PROP_FPS))
-frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+reported_frame_count = float(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+frame_count = (
+    int(reported_frame_count)
+    if np.isfinite(reported_frame_count) and reported_frame_count > 0
+    else 0
+)
 if not np.isfinite(source_fps) or source_fps <= 0:
     cap.release()
     st.error("This video does not report a valid frame rate. Re-export it as a constant-frame-rate MP4 (H.264) and upload it again.")
     st.stop()
-if width <= 0 or height <= 0 or frame_count <= 0:
+if width <= 0 or height <= 0:
     cap.release()
-    st.error("This video has incomplete dimensions or frame-count metadata. Try re-exporting it as an H.264 MP4.")
-    st.stop()
-duration = frame_count / source_fps
-if duration > MAX_VIDEO_SECONDS:
-    st.error("This public demo is limited to 45 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
-    st.stop()
-preview_second = st.slider("Choose a frame for court calibration (seconds)", 0.0, max(0.0, duration), 0.0, 0.5) if duration else 0.0
-cap.set(cv2.CAP_PROP_POS_MSEC, preview_second * 1000)
-ok, preview_frame = cap.read()
-cap.release()
-if not ok:
-    st.error("Could not decode a preview frame from this video.")
+    st.error("This video does not report valid dimensions. Try re-exporting it as an H.264 MP4.")
     st.stop()
 
+metadata_free_preview = False
+if frame_count <= 0:
+    # Some valid MP4/MOV containers omit frame-count metadata. Decode only
+    # up to the public duration limit plus one frame so the upload cap remains
+    # enforceable without trusting the container's estimated duration.
+    decoded_frames = 0
+    preview_frame = None
+    too_long = False
+    while True:
+        ok, decoded = cap.read()
+        if not ok:
+            break
+        decoded_frames += 1
+        if preview_frame is None:
+            preview_frame = decoded
+        if decoded_frames > MAX_VIDEO_SECONDS * source_fps:
+            too_long = True
+            break
+    cap.release()
+    if too_long:
+        st.error("This public demo is limited to 45 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
+        st.stop()
+    frame_count = decoded_frames
+    metadata_free_preview = True
+    if frame_count <= 0 or preview_frame is None:
+        st.error("No decodable video frames were found. Try exporting the clip as H.264 MP4.")
+        st.stop()
+    preview_second = 0.0
+else:
+    duration_from_metadata = frame_count / source_fps
+    if duration_from_metadata > MAX_VIDEO_SECONDS:
+        cap.release()
+        st.error("This public demo is limited to 45 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
+        st.stop()
+    preview_second = st.slider(
+        "Choose a frame for court calibration (seconds)",
+        0.0, max(0.0, duration_from_metadata), 0.0, 0.5
+    )
+    cap.set(cv2.CAP_PROP_POS_MSEC, preview_second * 1000)
+    ok, preview_frame = cap.read()
+    cap.release()
+    if not ok:
+        st.error("Could not decode a preview frame from this video.")
+        st.stop()
+
+duration = frame_count / source_fps
 st.caption(f"{uploaded.name} · {width} × {height} · {source_fps:.1f} FPS · {duration:.1f} seconds")
+if metadata_free_preview:
+    st.caption("This container does not report its frame count. RallyIQ decoded the clip to verify its duration; court preview is pinned to the first frame.")
 
 quality_key = f"rallyiq_capture_quality_{session_key}"
 if quality_key not in st.session_state:

@@ -78,40 +78,92 @@ def _global_motion_ratio(previous_gray, current_gray) -> float | None:
 
 
 def assess_video_quality(video_path: str | Path, max_frames: int = 9):
-    """Sample frames and estimate resolution, light, blur, and camera stability."""
+    """Sample frames and estimate resolution, light, blur, and camera stability.
+
+    If frame-count metadata is absent, a deterministic reservoir sample is
+    collected while decoding the stream, and duration is based on frames
+    actually decoded rather than a guessed container value.
+    """
+    if not isinstance(max_frames, int) or isinstance(max_frames, bool) or max_frames < 1:
+        raise ValueError("Video-quality sample count must be a positive integer.")
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Cannot open video for quality assessment: {video_path}")
-    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    fps = float(cap.get(cv2.CAP_PROP_FPS))
+    raw_count = float(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    frame_count = int(raw_count) if np.isfinite(raw_count) and raw_count > 0 else 0
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    duration = frame_count / fps if fps > 0 else 0.0
-    if frame_count <= 0 or width <= 0 or height <= 0 or fps <= 0:
+    if width <= 0 or height <= 0 or not np.isfinite(fps) or fps <= 0:
         cap.release()
-        raise RuntimeError("Video metadata is incomplete or invalid.")
+        raise RuntimeError("Video metadata is incomplete or invalid: dimensions and FPS are required.")
 
-    indices = np.linspace(0, frame_count - 1, min(max_frames, frame_count), dtype=int)
-    brightness_values = []
-    sharpness_values = []
-    grays = []
+    sampled_grays: list[tuple[int, np.ndarray]] = []
+    decoded_frame_count = 0
     try:
-        for index in np.unique(indices):
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
-            ok, frame = cap.read()
-            if not ok:
-                continue
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            brightness_values.append(float(np.mean(gray)))
-            sharpness_values.append(float(cv2.Laplacian(gray, cv2.CV_64F).var()))
-            grays.append(gray)
+        if frame_count > 0:
+            indices = np.unique(np.linspace(0, frame_count - 1, min(max_frames, frame_count), dtype=int))
+            for index in indices:
+                if not cap.set(cv2.CAP_PROP_POS_FRAMES, int(index)):
+                    continue
+                ok, frame = cap.read()
+                if ok:
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    sampled_grays.append((int(index), gray))
+            if len(sampled_grays) < len(indices):
+                cap.release()
+                cap = cv2.VideoCapture(str(video_path))
+                if not cap.isOpened():
+                    raise RuntimeError("Could not reopen video for sequential quality sampling.")
+                sampled_grays = []
+                frame_count = 0
+                rng = np.random.default_rng(0)
+                while True:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    if len(sampled_grays) < max_frames:
+                        sampled_grays.append((decoded_frame_count, gray))
+                    else:
+                        replacement = int(rng.integers(0, decoded_frame_count + 1))
+                        if replacement < max_frames:
+                            sampled_grays[replacement] = (decoded_frame_count, gray)
+                    decoded_frame_count += 1
+            else:
+                decoded_frame_count = frame_count
+        else:
+            rng = np.random.default_rng(0)
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                if len(sampled_grays) < max_frames:
+                    sampled_grays.append((decoded_frame_count, gray))
+                else:
+                    replacement = int(rng.integers(0, decoded_frame_count + 1))
+                    if replacement < max_frames:
+                        sampled_grays[replacement] = (decoded_frame_count, gray)
+                decoded_frame_count += 1
     finally:
         cap.release()
+
+    if not sampled_grays or decoded_frame_count <= 0:
+        raise RuntimeError("No decodable video frames were available for quality assessment.")
+    sampled_grays.sort(key=lambda item: item[0])
+    brightness_values = [float(np.mean(gray)) for _, gray in sampled_grays]
+    sharpness_values = [
+        float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        for _, gray in sampled_grays
+    ]
+    motion_grays = [cv2.resize(gray, (640, 360)) for _, gray in sampled_grays]
     motion = []
-    for previous, current in zip(grays, grays[1:]):
+    for previous, current in zip(motion_grays, motion_grays[1:]):
         value = _global_motion_ratio(previous, current)
         if value is not None:
             motion.append(value)
+    duration = decoded_frame_count / fps
     return summarize_capture_quality(
         width, height, fps, duration, brightness_values, sharpness_values, motion
     )

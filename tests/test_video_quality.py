@@ -1,6 +1,10 @@
 import unittest
+from unittest.mock import patch
 
-from rallyiq.video_quality import summarize_capture_quality
+import cv2
+import numpy as np
+
+from rallyiq.video_quality import assess_video_quality, summarize_capture_quality
 
 
 class CaptureQualityTests(unittest.TestCase):
@@ -14,6 +18,47 @@ class CaptureQualityTests(unittest.TestCase):
         self.assertEqual(result["profile"], "Strong capture conditions")
         self.assertEqual(result["warnings"], [])
         self.assertFalse(result["scores_are_calibrated_probabilities"] is True)
+
+    def test_metadata_free_video_quality_uses_decoded_duration(self):
+        frame = np.full((720, 1280, 3), 120, dtype=np.uint8)
+
+        class FakeCapture:
+            def __init__(self):
+                self.index = 0
+                self.released = False
+
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                return {
+                    cv2.CAP_PROP_FRAME_COUNT: 0.0,
+                    cv2.CAP_PROP_FRAME_WIDTH: 1280.0,
+                    cv2.CAP_PROP_FRAME_HEIGHT: 720.0,
+                    cv2.CAP_PROP_FPS: 30.0,
+                }.get(prop, 0.0)
+
+            def read(self):
+                if self.index >= 12:
+                    return False, None
+                self.index += 1
+                return True, frame.copy()
+
+            def release(self):
+                self.released = True
+
+        capture = FakeCapture()
+        with patch("rallyiq.video_quality.cv2.VideoCapture", return_value=capture):
+            result = assess_video_quality("metadata-free.mp4", max_frames=4)
+
+        self.assertEqual(result["duration_s"], 0.4)
+        self.assertEqual(result["resolution"], [1280, 720])
+        self.assertTrue(any("Very short clip" in warning for warning in result["warnings"]))
+        self.assertTrue(capture.released)
+
+    def test_quality_sampler_rejects_invalid_sample_count(self):
+        with self.assertRaises(ValueError):
+            assess_video_quality("unused.mp4", max_frames=0)
 
     def test_poor_capture_profile_reports_relevant_warnings(self):
         result = summarize_capture_quality(

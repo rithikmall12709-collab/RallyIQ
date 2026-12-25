@@ -357,15 +357,72 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
 
 
 def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_checkpoint: str | Path | None = None) -> CourtDetection | None:
-    """Sample a fixed-camera clip and select a temporally consistent court fit."""
+    """Sample a fixed-camera clip and select a temporally consistent court fit.
+
+    Containers with frame-count metadata use evenly spaced seeks. When that
+    metadata is missing or seeking is unreliable, a deterministic reservoir
+    sample is drawn from a sequential decode instead.
+    """
+    if not isinstance(max_frames, int) or isinstance(max_frames, bool) or max_frames < 1:
+        raise ValueError("Court-detection sample count must be a positive integer.")
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Could not open video for court detection: {video_path}")
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    if total <= 0:
+    raw_total = float(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    total = int(raw_total) if np.isfinite(raw_total) and raw_total > 0 else 0
+    sampled_frames: list[tuple[int, np.ndarray]] = []
+    decoded_frame_count = 0
+    sampling_mode = "evenly_spaced_seek" if total > 0 else "deterministic_stream_reservoir"
+
+    try:
+        if total > 0:
+            indices = np.unique(np.linspace(0, total - 1, min(max_frames, total), dtype=int))
+            for index in indices:
+                if not cap.set(cv2.CAP_PROP_POS_FRAMES, int(index)):
+                    continue
+                ok, frame = cap.read()
+                if ok:
+                    sampled_frames.append((int(index), frame))
+            if len(sampled_frames) < len(indices):
+                cap.release()
+                cap = cv2.VideoCapture(str(video_path))
+                if not cap.isOpened():
+                    raise RuntimeError("Could not reopen video for sequential court sampling.")
+                sampled_frames = []
+                sampling_mode = "deterministic_stream_reservoir_fallback"
+                rng = np.random.default_rng(0)
+                decoded_frame_count = 0
+                while True:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    if len(sampled_frames) < max_frames:
+                        sampled_frames.append((decoded_frame_count, frame))
+                    else:
+                        replacement = int(rng.integers(0, decoded_frame_count + 1))
+                        if replacement < max_frames:
+                            sampled_frames[replacement] = (decoded_frame_count, frame)
+                    decoded_frame_count += 1
+        else:
+            rng = np.random.default_rng(0)
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                if len(sampled_frames) < max_frames:
+                    sampled_frames.append((decoded_frame_count, frame))
+                else:
+                    replacement = int(rng.integers(0, decoded_frame_count + 1))
+                    if replacement < max_frames:
+                        sampled_frames[replacement] = (decoded_frame_count, frame)
+                decoded_frame_count += 1
+    finally:
         cap.release()
+
+    if not sampled_frames:
         return None
-    indices = np.linspace(0, max(0, total - 1), min(max_frames, total), dtype=int)
+    sampled_frames.sort(key=lambda item: item[0])
+
     candidates = []
     checkpoint = Path(keypoint_checkpoint) if keypoint_checkpoint else Path(__file__).resolve().parent.parent / "models" / "court_keypoints" / "court_keypoints_best.pt"
     keypoint_detector = None
@@ -376,43 +433,33 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
         except Exception as exc:
             keypoint_model_error = str(exc)
     learned_candidates = []
-    try:
-        for index in np.unique(indices):
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
-            ok, frame = cap.read()
-            if not ok:
-                continue
-            if keypoint_detector is not None:
-                try:
-                    keypoints, keypoint_scores = keypoint_detector.predict(frame)
-                    quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
-                    corner_confidence = float(np.mean(keypoint_scores[[4, 5, 6, 7]]))
-                    if quad is not None and corner_confidence >= 0.15:
-                        learned_candidates.append(
-                            CourtDetection(
-                                points=quad,
-                                confidence=float(np.clip(corner_confidence, 0.0, 0.99)),
-                                method="ResNet-18 14-point court keypoints",
-                                diagnostics={
-                                    "keypoints_detected": 14,
-                                    "corner_keypoint_score": round(corner_confidence, 4),
-                                    "score_is_calibrated_probability": False,
-                                },
-                            )
+    for _frame_index, frame in sampled_frames:
+        if keypoint_detector is not None:
+            try:
+                keypoints, keypoint_scores = keypoint_detector.predict(frame)
+                quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
+                corner_confidence = float(np.mean(keypoint_scores[[4, 5, 6, 7]]))
+                if quad is not None and corner_confidence >= 0.15:
+                    learned_candidates.append(
+                        CourtDetection(
+                            points=quad,
+                            confidence=float(np.clip(corner_confidence, 0.0, 0.99)),
+                            method="ResNet-18 14-point court keypoints",
+                            diagnostics={
+                                "keypoints_detected": 14,
+                                "corner_keypoint_score": round(corner_confidence, 4),
+                                "score_is_calibrated_probability": False,
+                            },
                         )
-                except Exception as exc:
-                    keypoint_model_error = str(exc)
-                    keypoint_detector = None
+                    )
+            except Exception as exc:
+                keypoint_model_error = str(exc)
+                keypoint_detector = None
 
-            result = detect_court_in_frame(frame)
-            if result is not None:
-                candidates.append(result)
-    finally:
-        cap.release()
+        result = detect_court_in_frame(frame)
+        if result is not None:
+            candidates.append(result)
 
-    # Prefer the learned landmark detector only when several sampled frames
-    # agree geometrically, or a single frame has unusually strong keypoint
-    # scores. Otherwise keep the independent classical line detector.
     if learned_candidates:
         learned_stack = np.stack([item.points for item in learned_candidates])
         learned_median = np.median(learned_stack, axis=0)
@@ -438,17 +485,23 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
         return None
 
     best = max(candidates, key=lambda item: item.confidence)
-    # Median across successful frames is more stable than relying on one frame.
     aligned = [item.points for item in candidates if item.points.shape == (4, 2)]
     if len(aligned) >= 3:
-        median_points = np.median(np.stack(aligned), axis=0).astype(np.float32)
-        spread = float(np.median(np.linalg.norm(np.stack(aligned) - median_points[None, :, :], axis=2)))
+        aligned_stack = np.stack(aligned)
+        median_points = np.median(aligned_stack, axis=0).astype(np.float32)
+        spread = float(np.median(np.linalg.norm(aligned_stack - median_points[None, :, :], axis=2)))
         if spread < 0.06 * max(1, np.ptp(median_points[:, 0]), np.ptp(median_points[:, 1])):
             best.points = median_points
             best.confidence = min(0.95, best.confidence + 0.04)
             best.diagnostics["temporal_frames_averaged"] = len(aligned)
             best.diagnostics["median_corner_spread_px"] = round(spread, 2)
     best.diagnostics["frames_with_detection"] = len(candidates)
+    best.diagnostics["sampled_frame_count"] = len(sampled_frames)
+    best.diagnostics["sampling_mode"] = sampling_mode
+    if total > 0:
+        best.diagnostics["reported_frame_count"] = total
+    else:
+        best.diagnostics["decoded_frame_count"] = decoded_frame_count
     best.diagnostics["learned_keypoint_model"] = best.method.startswith("ResNet-18")
     if keypoint_model_error:
         best.diagnostics["keypoint_model_error"] = keypoint_model_error

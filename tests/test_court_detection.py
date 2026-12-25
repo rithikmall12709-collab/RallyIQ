@@ -1,9 +1,10 @@
 import unittest
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-from rallyiq.court_detection import _baseline_geometry_metrics, _intersect, _line_model, detect_court_in_frame
+from rallyiq.court_detection import CourtDetection, _baseline_geometry_metrics, _intersect, _line_model, detect_court_in_frame, detect_court_in_video
 from rallyiq.court_keypoints import court_quad_from_keypoints, load_court_checkpoint_safely
 
 
@@ -129,6 +130,63 @@ class CourtDetectionTests(unittest.TestCase):
         self.assertFalse(metrics["centered_enough"])
         self.assertGreater(metrics["center_offset_ratio"], 0.18)
 
+
+    def test_metadata_free_video_uses_deterministic_stream_sampling(self):
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        points = np.asarray(
+            [[210, 650], [1070, 650], [790, 90], [490, 90]],
+            dtype=np.float32,
+        )
+
+        class FakeCapture:
+            def __init__(self):
+                self.index = 0
+                self.released = False
+
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                return {
+                    cv2.CAP_PROP_FRAME_COUNT: 0.0,
+                    cv2.CAP_PROP_FRAME_WIDTH: 1280.0,
+                    cv2.CAP_PROP_FRAME_HEIGHT: 720.0,
+                    cv2.CAP_PROP_FPS: 30.0,
+                }.get(prop, 0.0)
+
+            def read(self):
+                if self.index >= 12:
+                    return False, None
+                self.index += 1
+                return True, frame.copy()
+
+            def release(self):
+                self.released = True
+
+        capture = FakeCapture()
+        with (
+            patch("rallyiq.court_detection.cv2.VideoCapture", return_value=capture),
+            patch(
+                "rallyiq.court_detection.detect_court_in_frame",
+                side_effect=lambda _frame: CourtDetection(
+                    points=points.copy(),
+                    confidence=0.65,
+                    method="test geometry",
+                    diagnostics={},
+                ),
+            ),
+        ):
+            result = detect_court_in_video("metadata-free.mp4", max_frames=4)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.diagnostics["sampling_mode"], "deterministic_stream_reservoir")
+        self.assertEqual(result.diagnostics["decoded_frame_count"], 12)
+        self.assertEqual(result.diagnostics["sampled_frame_count"], 4)
+        self.assertTrue(capture.released)
+
+    def test_court_detection_rejects_invalid_sample_count(self):
+        with self.assertRaises(ValueError):
+            detect_court_in_video("unused.mp4", max_frames=0)
 
     def test_court_checkpoint_loader_uses_weights_only(self):
         class SafeTorch:
