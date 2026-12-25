@@ -165,6 +165,9 @@ class AccountStorageTests(unittest.TestCase):
         self.assertEqual(exported["matches"][0]["events"][0]["event_id"], "S1")
         self.assertFalse(exported["uploaded_videos_included"])
         self.assertIsNone(exported["private_coach_rating_model"])
+        self.assertNotIn("salt", exported["account"])
+        self.assertNotIn("password_hash", exported["account"])
+        self.assertIn("username", exported["account"])
         self.assertNotIn("password_hash", exported["account"])
 
     def test_account_deletion_cascades_to_match_history_reviews_and_private_model(self):
