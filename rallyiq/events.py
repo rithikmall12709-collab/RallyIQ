@@ -221,6 +221,7 @@ def build_track_table(frames: list[dict], court: CourtMapper):
         rows.append(
             {
                 "frame_index": frame_index,
+                "source_frame_index": frame.get("source_frame_index", frame_index),
                 "timestamp_s": frame["timestamp_s"],
                 "object_type": "ball",
                 "track_id": "ball",
@@ -235,6 +236,7 @@ def build_track_table(frames: list[dict], court: CourtMapper):
             rows.append(
                 {
                     "frame_index": frame_index,
+                    "source_frame_index": frame.get("source_frame_index", frame_index),
                     "timestamp_s": frame["timestamp_s"],
                     "object_type": "player",
                     "track_id": f"player_{player_id}",
