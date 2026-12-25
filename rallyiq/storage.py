@@ -1,0 +1,295 @@
+"""Local, account-scoped RallyIQ match and feedback storage.
+
+Passwords are stored only as scrypt hashes. Videos are never written to this
+database; only structured analysis summaries, event rows, and human labels are
+persisted. Configure RALLYIQ_DB_PATH to use a persistent mounted volume.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable
+
+
+DEFAULT_DB_PATH = Path(
+    os.environ.get(
+        "RALLYIQ_DB_PATH",
+        str(Path(__file__).resolve().parent.parent / "data" / "rallyiq_accounts.sqlite3"),
+    )
+)
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+
+
+def _connect(db_path: str | Path | None = None):
+    path = Path(db_path or DEFAULT_DB_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=30)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA journal_mode = WAL")
+    return connection
+
+
+def initialize_database(db_path: str | Path | None = None):
+    with _connect(db_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS matches (
+                match_pk INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                match_key TEXT NOT NULL,
+                video_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                summary_json TEXT NOT NULL,
+                events_json TEXT NOT NULL,
+                movement_json TEXT NOT NULL,
+                UNIQUE(user_id, match_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS event_reviews (
+                review_pk INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                match_key TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                reviewed INTEGER NOT NULL DEFAULT 0,
+                contact_confirmed INTEGER NOT NULL DEFAULT 0,
+                corrected_shot_type TEXT,
+                coach_rating REAL,
+                point_winner_id INTEGER,
+                coach_note TEXT,
+                updated_at TEXT NOT NULL,
+                UNIQUE(user_id, match_key, event_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_matches_user_date
+                ON matches(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_reviews_user_match
+                ON event_reviews(user_id, match_key);
+            """
+        )
+
+
+def _hash_password(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=2**14,
+        r=8,
+        p=1,
+        dklen=64,
+    )
+
+
+def create_user(username: str, password: str, db_path: str | Path | None = None):
+    username = (username or "").strip()
+    if not USERNAME_PATTERN.fullmatch(username):
+        raise ValueError("Username must be 3–32 characters: letters, numbers, period, dash, or underscore.")
+    if not password or len(password) < 10:
+        raise ValueError("Password must be at least 10 characters.")
+    salt = secrets.token_bytes(16)
+    password_hash = _hash_password(password, salt)
+    user_id = uuid.uuid4().hex
+    created_at = datetime.now(timezone.utc).isoformat()
+    initialize_database(db_path)
+    try:
+        with _connect(db_path) as connection:
+            connection.execute(
+                "INSERT INTO users(user_id, username, salt, password_hash, created_at) VALUES(?,?,?,?,?)",
+                (user_id, username, salt, password_hash, created_at),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("That username is already registered.") from exc
+    return {"user_id": user_id, "username": username}
+
+
+def authenticate_user(username: str, password: str, db_path: str | Path | None = None):
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT user_id, username, salt, password_hash FROM users WHERE username = ? COLLATE NOCASE",
+            ((username or "").strip(),),
+        ).fetchone()
+    if row is None:
+        return None
+    candidate = _hash_password(password or "", row["salt"])
+    if not secrets.compare_digest(candidate, row["password_hash"]):
+        return None
+    return {"user_id": row["user_id"], "username": row["username"]}
+
+
+def _json_safe(value):
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if hasattr(value, "item"):
+        try:
+            value = value.item()
+        except Exception:
+            pass
+    if isinstance(value, float):
+        import math
+        return value if math.isfinite(value) else None
+    if value is None or isinstance(value, (str, int, bool, float)):
+        return value
+    return str(value)
+
+
+def save_match(
+    user_id: str,
+    match_key: str,
+    video_name: str,
+    summary: dict,
+    events: Iterable[dict],
+    movement: Iterable[dict],
+    db_path: str | Path | None = None,
+):
+    initialize_database(db_path)
+    timestamp = datetime.now(timezone.utc).isoformat()
+    summary_json = json.dumps(_json_safe(summary), separators=(",", ":"))
+    events_json = json.dumps(_json_safe(list(events)), separators=(",", ":"))
+    movement_json = json.dumps(_json_safe(list(movement)), separators=(",", ":"))
+    with _connect(db_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO matches(user_id, match_key, video_name, created_at, summary_json, events_json, movement_json)
+            VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(user_id, match_key) DO UPDATE SET
+                video_name=excluded.video_name,
+                summary_json=excluded.summary_json,
+                events_json=excluded.events_json,
+                movement_json=excluded.movement_json
+            """,
+            (user_id, match_key, Path(video_name).name, timestamp, summary_json, events_json, movement_json),
+        )
+
+
+def list_matches(user_id: str, limit: int = 20, db_path: str | Path | None = None):
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT match_key, video_name, created_at, summary_json
+            FROM matches
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (user_id, max(1, min(int(limit), 100))),
+        ).fetchall()
+    output = []
+    for row in rows:
+        output.append(
+            {
+                "match_key": row["match_key"],
+                "video_name": row["video_name"],
+                "created_at": row["created_at"],
+                "summary": json.loads(row["summary_json"]),
+            }
+        )
+    return output
+
+
+def save_event_reviews(
+    user_id: str,
+    match_key: str,
+    reviews: Iterable[dict],
+    db_path: str | Path | None = None,
+):
+    initialize_database(db_path)
+    timestamp = datetime.now(timezone.utc).isoformat()
+    records = []
+    for row in reviews:
+        event_id = str(row.get("event_id", "")).strip()
+        if not event_id:
+            continue
+        records.append(
+            (
+                user_id,
+                match_key,
+                event_id,
+                int(bool(row.get("reviewed", False))),
+                int(bool(row.get("contact_confirmed", False))),
+                row.get("corrected_shot_type"),
+                row.get("coach_rating"),
+                row.get("point_winner_id"),
+                str(row.get("coach_note", ""))[:240],
+                timestamp,
+            )
+        )
+    with _connect(db_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO event_reviews(
+                user_id, match_key, event_id, reviewed, contact_confirmed,
+                corrected_shot_type, coach_rating, point_winner_id, coach_note, updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(user_id, match_key, event_id) DO UPDATE SET
+                reviewed=excluded.reviewed,
+                contact_confirmed=excluded.contact_confirmed,
+                corrected_shot_type=excluded.corrected_shot_type,
+                coach_rating=excluded.coach_rating,
+                point_winner_id=excluded.point_winner_id,
+                coach_note=excluded.coach_note,
+                updated_at=excluded.updated_at
+            """,
+            records,
+        )
+
+
+def list_event_reviews(user_id: str, match_key: str, db_path: str | Path | None = None):
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT event_id, reviewed, contact_confirmed, corrected_shot_type,
+                   coach_rating, point_winner_id, coach_note, updated_at
+            FROM event_reviews
+            WHERE user_id = ? AND match_key = ?
+            ORDER BY event_id
+            """,
+            (user_id, match_key),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def profile_summary(user_id: str, db_path: str | Path | None = None):
+    """Return private historical totals, not a cross-user model update."""
+    matches = list_matches(user_id, limit=100, db_path=db_path)
+    distances = []
+    coverages = []
+    total_events = 0
+    total_reviews = 0
+    for match in matches:
+        summary = match["summary"]
+        total_events += int(summary.get("candidate_shot_events", 0))
+        for row in summary.get("player_movement", []):
+            if row.get("distance_m") is not None:
+                distances.append(float(row["distance_m"]))
+            if row.get("coverage_area_m2") is not None:
+                coverages.append(float(row["coverage_area_m2"]))
+        total_reviews += len(list_event_reviews(user_id, match["match_key"], db_path))
+    import statistics
+    return {
+        "matches_saved": len(matches),
+        "candidate_events": total_events,
+        "review_labels": total_reviews,
+        "median_track_distance_m": statistics.median(distances) if distances else None,
+        "median_coverage_area_m2": statistics.median(coverages) if coverages else None,
+        "history_is_private_to_user_id": user_id,
+    }
