@@ -417,6 +417,72 @@ def profile_summary(user_id: str, db_path: str | Path | None = None):
     }
 
 
+def get_player_training_rows(user_id: str, db_path: str | Path | None = None):
+    """Build training rows only from this account's own confirmed, rated contacts.
+
+    The hitter must match the explicitly selected self-track for that match.
+    Opponent events, unconfirmed detections, unreviewed rows, and missing coach
+    ratings are excluded before the data leaves the storage layer.
+    """
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT m.match_key, m.self_track_id, m.events_json,
+                   r.event_id, r.reviewed, r.contact_confirmed,
+                   r.corrected_shot_type, r.coach_rating
+            FROM matches AS m
+            JOIN event_reviews AS r
+              ON r.user_id = m.user_id AND r.match_key = m.match_key
+            WHERE m.user_id = ?
+              AND m.self_track_id IS NOT NULL
+              AND r.reviewed = 1
+              AND r.contact_confirmed = 1
+              AND r.coach_rating IS NOT NULL
+            """,
+            (user_id,),
+        ).fetchall()
+
+    output = []
+    invalid_types = {"", "unclassified", "not a contact", "unclear"}
+    for row in rows:
+        track_text = str(row["self_track_id"] or "")
+        if not track_text.startswith("player_"):
+            continue
+        try:
+            self_track_id = int(track_text.split("_", 1)[1])
+        except (ValueError, IndexError):
+            continue
+        event = next(
+            (
+                item for item in json.loads(row["events_json"] or "[]")
+                if str(item.get("event_id", "")) == str(row["event_id"])
+            ),
+            None,
+        )
+        if event is None or int(event.get("hitter_id", -1)) != self_track_id:
+            continue
+        corrected = str(row["corrected_shot_type"] or "").strip().lower()
+        if corrected in invalid_types:
+            continue
+        output.append(
+            {
+                "user_match_key": row["match_key"],
+                "event_id": row["event_id"],
+                "candidate_shot_type": str(event.get("shot_type") or "unknown"),
+                "corrected_shot_type": corrected,
+                "candidate_confidence": event.get("candidate_confidence"),
+                "contact_distance_ratio": event.get("contact_distance_ratio"),
+                "hitter_x": event.get("hitter_x"),
+                "hitter_y": event.get("hitter_y"),
+                "opponent_x": event.get("opponent_x"),
+                "opponent_y": event.get("opponent_y"),
+                "coach_rating": float(row["coach_rating"]),
+            }
+        )
+    return output
+
+
 def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
     """Summarize coach-reviewed events only when the hitter matches self-track assignment."""
     initialize_database(db_path)
@@ -525,9 +591,18 @@ def export_user_data(user_id: str, db_path: str | Path | None = None):
 
 
 def delete_user(user_id: str, db_path: str | Path | None = None):
-    """Delete an account and all account-scoped matches/reviews via cascade."""
+    """Delete account records and its separate private model artifact directory."""
     initialize_database(db_path)
     with _connection(db_path) as connection:
         cursor = connection.execute("DELETE FROM users WHERE user_id=?", (user_id,))
         deleted = cursor.rowcount > 0
+    if deleted:
+        try:
+            import shutil
+            from .player_feedback_model import personal_model_directory
+            shutil.rmtree(personal_model_directory(user_id), ignore_errors=True)
+        except Exception:
+            # Database deletion remains authoritative even if an optional
+            # personal-model artifact is already absent or cannot be removed.
+            pass
     return deleted
