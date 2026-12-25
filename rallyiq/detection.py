@@ -56,10 +56,11 @@ class YoloDetector:
         self.image_size = image_size
         self.device = device
 
-    def detect(self, frame):
+    def detect(self, frame, include_ball: bool = True):
+        classes = [self.PERSON_CLASS, self.SPORTS_BALL_CLASS] if include_ball else [self.PERSON_CLASS]
         results = self.model.predict(
             source=frame,
-            classes=[self.PERSON_CLASS, self.SPORTS_BALL_CLASS],
+            classes=classes,
             conf=self.confidence,
             imgsz=self.image_size,
             device=self.device,
