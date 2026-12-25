@@ -625,9 +625,22 @@ if result:
             review["coach_rating"] = None
             review["point_winner_id"] = None
             review["coach_note"] = ""
+            if user_id:
+                saved_review_rows = list_event_reviews(user_id, session_key)
+                saved_review_by_id = {row["event_id"]: row for row in saved_review_rows}
+                for row_index, event_id in enumerate(review["event_id"]):
+                    saved = saved_review_by_id.get(event_id)
+                    if saved:
+                        review.at[row_index, "reviewed"] = bool(saved["reviewed"])
+                        review.at[row_index, "contact_confirmed"] = bool(saved["contact_confirmed"])
+                        review.at[row_index, "corrected_shot_type"] = saved["corrected_shot_type"] or "unclassified"
+                        review.at[row_index, "coach_rating"] = saved["coach_rating"]
+                        review.at[row_index, "point_winner_id"] = saved["point_winner_id"]
+                        review.at[row_index, "coach_note"] = saved["coach_note"] or ""
+            review_owner = user_id or "guest"
             edited_review = st.data_editor(
                 review,
-                key=f"event_review_{session_key}",
+                key=f"event_review_{review_owner}_{session_key}",
                 width="stretch",
                 hide_index=True,
                 disabled=["event_id", "timestamp_s", "hitter_id", "initial_shot_type", "candidate_confidence", "heuristic_score"],
@@ -645,6 +658,16 @@ if result:
             )
             labels = edited_review[["event_id", "reviewed", "contact_confirmed", "corrected_shot_type", "coach_rating", "point_winner_id", "coach_note"]]
             reviewed_events = events.merge(labels, on="event_id", how="left")
+            if user_id:
+                if st.button("Save review labels privately to my account", key=f"save_labels_{session_key}"):
+                    try:
+                        save_event_reviews(user_id, session_key, labels.to_dict(orient="records"))
+                        st.success("Review labels saved to your account.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not save review labels: {exc}")
+            else:
+                st.caption("Sign in or create an account in the sidebar to keep these review labels between sessions.")
             st.download_button(
                 "Download reviewed events for future training",
                 reviewed_events.to_csv(index=False).encode("utf-8"),
