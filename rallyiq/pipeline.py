@@ -7,6 +7,7 @@ from collections import deque
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pandas as pd
 
 from .court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
@@ -91,12 +92,12 @@ def run_analysis(
     device: str | None = None,
     progress_callback=None,
     tracknet_checkpoint: str | Path | None = None,
+    court_detection=None,
 ):
     video_path = Path(video_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     match_id = video_path.stem.replace(" ", "_")[:40]
-    court_detection = None
     if court_points is None:
         court_detection = detect_court_in_video(video_path)
         if court_detection is None:
