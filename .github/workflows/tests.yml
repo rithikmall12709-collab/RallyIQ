@@ -24,6 +24,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-test.txt
       - name: Compile Python modules
-        run: python -m py_compile app.py evaluate_ball_tracking.py train_decision_model.py
+        run: python -m compileall -q app.py rallyiq scripts evaluate_ball_tracking.py train_decision_model.py
       - name: Run unit and integration tests
         run: python -m unittest discover -s tests -v
