@@ -17,7 +17,8 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 - **Automatic court registration:** samples multiple frames, fits two court-line families, estimates singles-court boundaries, and reports confidence/diagnostics. Manual correction remains available when line evidence is weak. This first implementation is a geometry-based detector, not a trained court-keypoint network; baseline-camera views work best.
 - **Temporal ball model:** can load the official RacketVision TrackNetV3 checkpoint from `models/racketvision/balltrack_best.pth`. The model is optional; without it the app falls back to the general-purpose YOLO sports-ball class.
 - **Source-frame ball inference:** TrackNet processes consecutive source frames before the lower-rate player-analysis samples are selected.
-- **Trajectory review:** exports image-space ball velocity in pixels/second and direction, plus a court-plane projection map. These are not a 3-D flight reconstruction or radar-calibrated mph.
+- **Trajectory review:** exports a time-stamped image-space ball path and apparent velocity in pixels/second, plus a court-floor projection map. These are not a 3-D flight reconstruction or radar-calibrated mph.
+- **Optional player pose:** Ultralytics COCO pose estimates 17 body keypoints on sampled frames, draws a skeleton overlay, and exports keypoints. A derived player-movement summary uses court-plane foot positions; it is not a biomechanical stroke assessment.
 - **Spin honesty gate:** the app reports why spin is unavailable rather than inventing RPM. High-speed capture and visible ball-seam motion are prerequisites; the validated spin estimator is not yet implemented.
 - **Aesthetic refresh:** dark court-inspired Match Lab interface, confidence/status indicators, and dedicated map, trajectory, event, replay, and coach-review tabs.
 
@@ -112,7 +113,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first real inference run downloads `yolo11n.pt` if it is not already cached. That requires internet access. To install the official tennis-capable TrackNetV3 checkpoint, run `python -m pip install huggingface_hub` and `python scripts/download_tracknet.py`. The checkpoint is ignored by Git and remains in `models/` locally.
+The first real inference run downloads `yolo11n.pt` if it is not already cached. That requires internet access. To install the official tennis-capable TrackNetV3 checkpoint, use the in-app **Download pretrained tennis ball model** button or run `python scripts/download_tracknet.py`. The checkpoint is ignored by Git and remains in `models/` locally.
 
 ## Public demo safeguards
 
