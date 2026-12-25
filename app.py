@@ -519,7 +519,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
 
     def update_progress(fraction, analyzed):
         progress.progress(min(1.0, max(0.0, fraction)))
-        status.write(f"Analyzed {analyzed} sampled frames…")
+        status.write(f"Processed {analyzed:,} frames…")
 
     try:
         with st.spinner("Detecting and tracking players and ball…"):
