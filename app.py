@@ -16,18 +16,43 @@ import streamlit as st
 from scipy.stats import spearmanr
 
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
+from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
-st.title("🎾 RallyIQ")
-st.caption("Tennis performance intelligence · computer-vision research MVP")
-
 st.markdown(
-    "Upload a match or practice video, calibrate the singles-court corners, and generate "
-    "reviewable player/ball tracks and candidate tactical events. **When run locally, "
-    "processing happens on your computer. When hosted, your video is uploaded to the "
-    "hosting provider's server for processing and may be temporarily stored there.** "
-    "Do not upload private footage or recordings of people who have not consented."
+    """
+    <style>
+    .stApp { background: radial-gradient(ellipse at 12% 0%, rgba(50,125,96,.19), transparent 34%), #071614; }
+    .block-container { max-width: 1420px; padding-top: 1.4rem; padding-bottom: 3rem; }
+    [data-testid="stHeader"] { background: rgba(7,22,20,.82); }
+    h1,h2,h3 { letter-spacing: -.035em; }
+    h1 { font-weight: 820; }
+    [data-testid="stMetric"] { background: linear-gradient(145deg,#122c25,#0b1d19); border: 1px solid #24483d; border-radius: 15px; padding: 14px 16px; }
+    [data-testid="stMetricLabel"] { color: #a9c9bb; }
+    [data-testid="stMetricValue"] { color: #eafff3; }
+    div[data-testid="stTabs"] button { font-weight: 650; }
+    div[data-testid="stFileUploader"] { background: #10251f; border: 1px dashed #3f7b63; border-radius: 16px; padding: 12px; }
+    div.stButton > button[kind="primary"] { background: linear-gradient(90deg,#55c995,#8be6b7); color:#062017; border:0; border-radius:12px; font-weight:800; min-height:3rem; }
+    div.stButton > button { border-radius:10px; }
+    [data-testid="stExpander"] { border:1px solid #24483d; border-radius:12px; }
+    .rally-hero { border:1px solid #264d40; border-radius:20px; padding:22px 24px; background:linear-gradient(115deg,rgba(27,76,58,.72),rgba(10,31,26,.94)); margin:4px 0 22px 0; }
+    .rally-eyebrow { color:#8be6b7; text-transform:uppercase; letter-spacing:.16em; font-size:.72rem; font-weight:800; }
+    .rally-sub { color:#b7cec3; font-size:.94rem; margin-top:5px; }
+    </style>
+    <div class="rally-hero">
+      <div class="rally-eyebrow">Tennis performance intelligence</div>
+      <h1 style="margin:4px 0 0 0">RallyIQ <span style="color:#8be6b7">/</span> Match Lab</h1>
+      <div class="rally-sub">From raw match footage to court geometry, ball trajectories, and evidence-backed tactical review.</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+st.markdown(
+    "Upload a match or practice video. RallyIQ attempts automatic court registration, "
+    "tracks players and the ball, and produces reviewable trajectory and tactical outputs. "
+    "**Local processing stays on your computer. Hosted processing uploads the video to the host.** "
+    "Only use footage you have permission to analyze."
 )
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -206,70 +231,71 @@ with st.expander("Privacy and temporary files"):
         on_click=delete_session_files,
         args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
     )
-st.subheader("1. Calibrate the court")
-st.write(
-    "Enter the pixel coordinates of the **four singles-court corners** shown in the preview. "
-    "Use this order: near-left, near-right, far-right, far-left. These points define the court's perspective transform."
-)
-# Add a coordinate grid so calibration can be done without a separate image editor.
-grid_frame = preview_frame.copy()
-overlay = grid_frame.copy()
-grid_step = max(50, int(round(min(width, height) / 10 / 10) * 10))
-for gx in range(0, width, grid_step):
-    cv2.line(overlay, (gx, 0), (gx, height), (210, 210, 210), 1)
-    cv2.putText(overlay, str(gx), (gx + 3, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 2, cv2.LINE_AA)
-    cv2.putText(overlay, str(gx), (gx + 3, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (25, 25, 25), 1, cv2.LINE_AA)
-for gy in range(0, height, grid_step):
-    cv2.line(overlay, (0, gy), (width, gy), (210, 210, 210), 1)
-    cv2.putText(overlay, str(gy), (4, max(14, gy - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 2, cv2.LINE_AA)
-    cv2.putText(overlay, str(gy), (4, max(14, gy - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (25, 25, 25), 1, cv2.LINE_AA)
+st.subheader("1. Automatic court registration")
+with st.spinner("Finding court lines across the video..."):
+    court_detection = detect_court_in_video(video_path)
 
-left, right = st.columns([1.2, 1])
-with left:
-    st.image(cv2.cvtColor(overlay, cv2.COLOR_BGR2RGB), caption=f"Calibration preview — grid spacing {grid_step} px", width="stretch")
-with right:
-    defaults = [
-        (int(width * 0.08), int(height * 0.96)),
-        (int(width * 0.92), int(height * 0.96)),
-        (int(width * 0.72), int(height * 0.18)),
-        (int(width * 0.28), int(height * 0.18)),
-    ]
-    point_names = ["Near-left corner", "Near-right corner", "Far-right corner", "Far-left corner"]
-    points = []
-    for index, (name, default) in enumerate(zip(point_names, defaults)):
-        st.markdown(f"**{index + 1}. {name}**")
-        c1, c2 = st.columns(2)
-        x = c1.number_input(f"x{index + 1}", min_value=0, max_value=max(1, width - 1), value=max(0, min(width - 1, default[0])), key=f"x_{session_key}_{index}")
-        y = c2.number_input(f"y{index + 1}", min_value=0, max_value=max(1, height - 1), value=max(0, min(height - 1, default[1])), key=f"y_{session_key}_{index}")
-        points.append((float(x), float(y)))
+default_points = [
+    (int(width * 0.08), int(height * 0.96)),
+    (int(width * 0.92), int(height * 0.96)),
+    (int(width * 0.72), int(height * 0.18)),
+    (int(width * 0.28), int(height * 0.18)),
+]
+if court_detection is not None:
+    points = [(float(x), float(y)) for x, y in court_detection.points]
+    confidence_label = "high" if court_detection.confidence >= 0.58 else "moderate" if court_detection.confidence >= 0.38 else "low"
+    if confidence_label == "high":
+        st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} confidence")
+    elif confidence_label == "moderate":
+        st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} confidence")
+    else:
+        st.warning(f"Low-confidence court estimate · {court_detection.confidence:.0%}. Check or correct the boundaries below.")
+    st.caption(f"Method: {court_detection.method} · {court_detection.diagnostics.get('frames_with_detection', 0)} frames contributed detections")
+else:
+    points = [(float(x), float(y)) for x, y in default_points]
+    st.warning("Automatic court detection did not find a reliable quadrilateral. RallyIQ has supplied an initial estimate; correct it below.")
+
+with st.expander("Correct court boundaries (optional when automatic detection is accurate)", expanded=court_detection is None):
+    st.write("Point order: near-left, near-right, far-right, far-left. Corrections are only needed when the automatic outline misses a line.")
+    point_names = ["Near-left", "Near-right", "Far-right", "Far-left"]
+    corrected = []
+    for index, (name, default) in enumerate(zip(point_names, points)):
+        col1, col2 = st.columns(2)
+        x = col1.number_input(f"{name} X", min_value=0, max_value=max(1, width - 1), value=max(0, min(width - 1, int(default[0]))), key=f"x_{session_key}_{index}")
+        y = col2.number_input(f"{name} Y", min_value=0, max_value=max(1, height - 1), value=max(0, min(height - 1, int(default[1]))), key=f"y_{session_key}_{index}")
+        corrected.append((float(x), float(y)))
+    points = corrected
 
 try:
     mapper = CourtMapper(points)
     calibration_ok = True
 except Exception as exc:
     calibration_ok = False
-    st.error(f"Court calibration is invalid: {exc}")
+    st.error(f"Court geometry is invalid: {exc}")
 
-st.caption("Calibration is manual in this MVP. The corners should be the intersections of the singles sidelines and baselines, not the doubles lines.")
-if calibration_ok:
-    marked = overlay.copy()
-    polygon = np.asarray(points, dtype=np.int32).reshape((-1, 1, 2))
-    cv2.polylines(marked, [polygon], True, (40, 220, 70), 3)
-    for point_index, (px, py) in enumerate(points, start=1):
-        cv2.circle(marked, (int(px), int(py)), 9, (0, 0, 255), -1)
-        cv2.putText(marked, str(point_index), (int(px) + 9, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2, cv2.LINE_AA)
-    st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Selected corners — verify the green outline follows the singles court", width="stretch")
-
+marked = preview_frame.copy()
+polygon = np.asarray(points, dtype=np.int32).reshape((-1, 1, 2))
+cv2.polylines(marked, [polygon], True, (65, 235, 135), 4)
+for point_index, (px, py) in enumerate(points, start=1):
+    cv2.circle(marked, (int(px), int(py)), 7, (0, 180, 255), -1)
+    cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
+    cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
+st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Automatic court outline — green is the inferred singles-court boundary", width="stretch")
 st.subheader("2. Run analysis")
 c1, c2, c3 = st.columns(3)
 with c1:
-    sample_fps = st.select_slider("Analysis sampling rate", options=[4.0, 6.0, 8.0, 10.0, 12.0], value=4.0)
+    tracknet_enabled = Path("models/racketvision/balltrack_best.pth").exists()
+    sample_fps = st.select_slider("Tracking rate (frames per second)", options=[4.0, 8.0, 12.0, 15.0, 24.0, 30.0], value=24.0 if tracknet_enabled else 12.0)
 with c2:
     confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
 with c3:
     device = st.selectbox("Inference device", ["Auto", "CPU", "CUDA"], index=0)
 
-st.caption("The first run downloads the general-purpose YOLO11n checkpoint. CPU inference works but may be slow; a CUDA-enabled PyTorch install is recommended for longer videos.")
+if tracknet_enabled:
+    st.caption("Ball model: pretrained RacketVision TrackNetV3 · For best trajectory detail, use the original frame rate (up to 30 FPS).")
+else:
+    st.info("Ball model: general-purpose YOLO fallback. For tennis-specific ball tracking, download the public TrackNetV3 checkpoint using the instructions in TRAINING.md. A CUDA GPU is recommended.")
+st.caption("This version analyzes an uploaded clip and generates a near-real-time replay; it is not yet a live camera stream.")
 
 if st.button("Analyze video", type="primary", disabled=not calibration_ok, width="stretch"):
     output_dir = RESULT_ROOT / session_key
@@ -290,6 +316,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
                 confidence=float(confidence),
                 device=None if device == "Auto" else ("cpu" if device == "CPU" else "0"),
                 progress_callback=update_progress,
+                court_detection=court_detection,
             )
         st.session_state[f"rallyiq_result_{session_key}"] = result
         st.success("Analysis completed.")
