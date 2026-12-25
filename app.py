@@ -364,19 +364,41 @@ if result:
         ball_rows = result["tracks"][(result["tracks"].object_type == "ball") & (result["tracks"].track_id == "ball")].copy()
         visible = ball_rows.dropna(subset=["pixel_x", "pixel_y"])
         if not visible.empty:
-            fig = go.Figure()
-            fig.add_trace(go.Scatter(
+            path_fig = go.Figure()
+            path_fig.add_trace(go.Scatter(
+                x=visible.pixel_x, y=visible.pixel_y,
+                mode="lines+markers", name="Observed ball path",
+                line=dict(width=2, color="#70d6a5"),
+                marker=dict(
+                    size=7, color=visible.timestamp_s, colorscale="Turbo",
+                    showscale=True, colorbar=dict(title="Time (s)"),
+                ),
+                text=visible.timestamp_s.map(lambda value: f"{value:.2f}s"),
+                hovertemplate="%{text}<br>x=%{x:.0f}px · y=%{y:.0f}px<extra></extra>",
+            ))
+            path_fig.update_layout(
+                height=380, margin=dict(l=12, r=12, t=20, b=10),
+                xaxis_title="Image X (pixels)", yaxis_title="Image Y (pixels)",
+                yaxis=dict(autorange="reversed"),
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            )
+            st.markdown("**Observed 2D ball trajectory**")
+            st.plotly_chart(path_fig, width="stretch")
+
+            speed_fig = go.Figure()
+            speed_fig.add_trace(go.Scatter(
                 x=visible.timestamp_s, y=visible.image_speed_px_s,
                 mode="lines+markers", name="Image-plane velocity",
                 line=dict(width=2, color="#70d6a5"),
                 hovertemplate="t=%{x:.2f}s<br>%{y:.0f} px/s<extra></extra>",
             ))
-            fig.update_layout(
-                height=330, margin=dict(l=12, r=12, t=20, b=10),
+            speed_fig.update_layout(
+                height=300, margin=dict(l=12, r=12, t=20, b=10),
                 xaxis_title="Video time (s)", yaxis_title="Image-plane speed (px/s)",
                 paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
             )
-            st.plotly_chart(fig, width="stretch")
+            st.markdown("**Apparent image-plane velocity**")
+            st.plotly_chart(speed_fig, width="stretch")
             st.dataframe(
                 visible[["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg"]],
                 width="stretch", hide_index=True,
