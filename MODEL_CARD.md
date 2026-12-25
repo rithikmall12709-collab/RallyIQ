@@ -20,7 +20,7 @@ Last updated: 2026-12-25
 ## Training status
 
 - The optional TrackNet inference adapter consumes four consecutive frames and a median background. Its output is a heatmap-derived ball detection, not an object detector with a validated physical trajectory.
-- On the first 8-second RacketVision public clip benchmark (31 aligned labeled analysis frames), TrackNetV3 achieved F1 0.7419 versus YOLO fallback F1 0.3415. Initial CPU throughput was 0.51 source FPS; a channels-last/thread-control optimization is being benchmarked separately. See [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) for the exact protocol and limitations.
+- On the 8-second RacketVision public clip benchmark (31 aligned labeled analysis frames), TrackNetV3 achieved F1 0.7419 versus YOLO fallback F1 0.3415. The initial full-source inference pass took 389.4 s; selected-timestamp inference reduced the pass to 75.1 s by making 50 rather than 200 model calls (5.19× faster on the same GitHub CPU runner). Throughput remains below real time. See [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) for the exact protocol and limitations.
 - The official RacketVision TrackNetV3 checkpoint can be downloaded from the app. This is a pretrained public checkpoint, not a RallyIQ-specific fine-tune.
 - `scripts/train_public_ball_model.ps1` prepares optional fine-tuning on the public RacketVision tennis subset. It has not been run as part of this repository work.
 - `scripts/train_court_keypoints.py` trains a court landmark network from the public 14-keypoint dataset. No trained checkpoint is included.
