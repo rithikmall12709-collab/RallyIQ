@@ -429,7 +429,7 @@ else:
     points = [(float(x), float(y)) for x, y in default_points]
     st.warning("Automatic court detection did not find a reliable quadrilateral. RallyIQ has supplied an initial estimate; correct it below.")
 
-with st.expander("Correct court boundaries (optional when automatic detection is accurate)", expanded=(court_detection is None or court_detection.confidence < 0.38)):
+with st.expander("Correct court boundaries (adjust the outline if it misses a line)", expanded=(court_detection is None or court_detection.confidence < 0.38)):
     st.write("Point order: near-left, near-right, far-right, far-left. Corrections are only needed when the automatic outline misses a line.")
     point_names = ["Near-left", "Near-right", "Far-right", "Far-left"]
     corrected = []
@@ -453,13 +453,17 @@ for point_index, (px, py) in enumerate(points, start=1):
     cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
     cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
 st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Automatic court outline — green is the inferred singles-court boundary", width="stretch")
-if court_detection is None or court_detection.confidence < 0.38:
-    manual_verified = st.checkbox(
-        "I have checked and corrected the four court boundaries",
-        value=False,
-        key=f"court_verified_{session_key}",
-    )
-    calibration_ok = calibration_ok and manual_verified
+st.warning(
+    "Court registration is an estimate, and its evidence score is not a calibrated probability. "
+    "Check that the green outline follows the singles sidelines and baselines before proceeding."
+)
+manual_verified = st.checkbox(
+    "I have visually verified the four green court boundaries",
+    value=False,
+    key=f"court_verified_{session_key}",
+    help="This confirmation is required for automatic and manual calibration until the court model has been validated on official keypoint ground truth.",
+)
+calibration_ok = calibration_ok and manual_verified
 TRACKNET_CHECKPOINT = Path("models/racketvision/balltrack_best.pth")
 tracknet_enabled = TRACKNET_CHECKPOINT.exists()
 if tracknet_enabled:
