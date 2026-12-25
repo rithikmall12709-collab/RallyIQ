@@ -4,7 +4,6 @@ import hashlib
 import json
 import shutil
 import tempfile
-import time
 import uuid
 from pathlib import Path
 
@@ -73,31 +72,6 @@ def delete_session_files(video_path: str, result_dir: str, result_state_key: str
         st.session_state.pop("rallyiq_deletion_error", None)
     except OSError as exc:
         st.session_state["rallyiq_deletion_error"] = str(exc)
-
-
-def cleanup_stale_files(directory: Path, max_age_seconds: int = 3600) -> None:
-    """Remove RallyIQ temporary files older than one hour."""
-    if not directory.exists():
-        return
-    cutoff = time.time() - max_age_seconds
-    for path in directory.rglob("*"):
-        try:
-            if path.is_file() and path.stat().st_mtime < cutoff:
-                path.unlink(missing_ok=True)
-        except OSError:
-            # A locked or concurrently used file is skipped and retried next run.
-            continue
-    # Remove empty directories from the deepest level upward.
-    for path in sorted(directory.rglob("*"), key=lambda item: len(item.parts), reverse=True):
-        if path.is_dir():
-            try:
-                path.rmdir()
-            except OSError:
-                pass
-
-
-cleanup_stale_files(UPLOAD_ROOT)
-cleanup_stale_files(RESULT_ROOT)
 
 
 def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
@@ -233,8 +207,18 @@ with st.expander("Privacy and temporary files"):
         args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
     )
 st.subheader("1. Automatic court registration")
-with st.spinner("Finding court lines across the video..."):
-    court_detection = detect_court_in_video(video_path)
+court_detection_key = f"rallyiq_court_detection_{session_key}"
+if court_detection_key not in st.session_state:
+    with st.spinner("Finding court lines across the video..."):
+        try:
+            st.session_state[court_detection_key] = detect_court_in_video(video_path)
+        except Exception as exc:
+            st.session_state[court_detection_key] = None
+            st.session_state[f"{court_detection_key}_error"] = str(exc)
+court_detection = st.session_state[court_detection_key]
+court_detection_error = st.session_state.pop(f"{court_detection_key}_error", None)
+if court_detection_error:
+    st.warning(f"Automatic court detection encountered an error: {court_detection_error}")
 
 default_points = [
     (int(width * 0.08), int(height * 0.96)),
