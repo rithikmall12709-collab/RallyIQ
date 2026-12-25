@@ -119,7 +119,7 @@ class BallTracker:
     """
 
     def __init__(self, max_prediction_gap: int = 8) -> None:
-        if not isinstance(max_prediction_gap, int) or max_prediction_gap < 1:
+        if isinstance(max_prediction_gap, bool) or not isinstance(max_prediction_gap, int) or max_prediction_gap < 1:
             raise ValueError("Maximum ball-prediction gap must be a positive integer.")
         self.max_prediction_gap = max_prediction_gap
         # Retain only the recent prediction window plus two observations for
