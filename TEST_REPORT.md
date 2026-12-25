@@ -4,9 +4,9 @@
 
 ## Automated tests
 
-- Latest current-head dual-version matrix: **121 tests passed on Python 3.12 and 121 tests passed on Python 3.14** in [run 51748191322](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51748191322).
+- Latest current-head dual-version matrix: **126 tests passed on Python 3.12 and 126 tests passed on Python 3.14** in [run 51838008327](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51838008327).
 - Both matrix jobs passed Python module compilation, the Streamlit `AppTest` startup smoke test, and the synthetic end-to-end MP4 pipeline test.
-- Regression coverage includes court geometry and calibration validation, high-resolution court coordinate rescaling, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, metadata-free YOLO source-frame accounting and progress, timestamp-aware sparse ball kinematics, event-window segmentation for same and different players, LSTM training-FPS gating and measured forecast horizon, safe weights-only model loading, account isolation, private-data export/deletion, cadence-aware bounded tracking history, reduced-memory capture-quality sampling, metadata-free video sampling/background estimation, and stale-temp-file cleanup.
+- Regression coverage includes draggable court-handle construction and source-frame coordinate conversion, extra/missing/duplicate-handle handling, court geometry and calibration validation, high-resolution court coordinate rescaling, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, metadata-free YOLO source-frame accounting and progress, timestamp-aware sparse ball kinematics, event-window segmentation for same and different players, LSTM training-FPS gating and measured forecast horizon, safe weights-only model loading, account isolation, private-data export/deletion, cadence-aware bounded tracking history, reduced-memory capture-quality sampling, metadata-free video sampling/background estimation, and stale-temp-file cleanup.
 
 
 ## Public-footage benchmark
