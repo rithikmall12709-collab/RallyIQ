@@ -62,7 +62,7 @@ Or download the tennis subset and train in one step:
 python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256
 ```
 
-The script builds continuous visible-ball segments, interpolates only gaps of up to two frames, creates rally-local windows, and reports validation ADE/FDE in pixels on a 1920×1080 reference canvas. It writes the best checkpoint to `models/trajectory/ball_lstm_best.pt`. An NVIDIA GPU is recommended, but CPU training is supported.
+The script builds continuous visible-ball segments, interpolates only gaps of up to two frames, creates rally-local windows, and reports validation ADE/FDE in pixels on a 1920×1080 reference canvas. It also compares against a simple constant-velocity extrapolation baseline and reports the LSTM's percentage improvement. It writes the best checkpoint to `models/trajectory/ball_lstm_best.pt`. Keep the model only if it beats the baseline on validation and then on the untouched test split. An NVIDIA GPU is recommended, but CPU training is supported.
 
 The app automatically uses this checkpoint when present and draws a dashed short-horizon image-coordinate forecast. This is a learned visual extrapolation from the dataset, not a 3-D flight simulator, radar speed estimate, or guarantee of the ball's final landing point. Compare it with the untouched official test split before making generalization claims. No trained RallyIQ-specific trajectory checkpoint is bundled or claimed in this repository.
 
@@ -72,7 +72,7 @@ After model selection, evaluate once on the untouched official test split:
 python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision --checkpoint models/trajectory/ball_lstm_best.pt
 ```
 
-This reports test ADE/FDE on a 1920×1080 reference canvas. Do not use the test result to tune hyperparameters; keep the checkpoint, dataset revision, and metric output together for reproducibility.
+This reports test ADE/FDE on a 1920×1080 reference canvas for both the LSTM and constant-velocity baseline. Do not use the test result to tune hyperparameters; keep the checkpoint, dataset revision, and metric output together for reproducibility.
 
 ## Court detection
 
