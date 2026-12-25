@@ -258,14 +258,22 @@ class TrackNetBallDetector:
         median_bgr: np.ndarray,
         batch_size: int = 4,
         progress_callback=None,
+        target_frame_indices=None,
     ) -> list[tuple[float, float, float, float, float] | None]:
-        """Infer all source frames in bounded batches while preserving frame order.
+        """Infer selected source frames in batches without changing frame indices.
 
-        This is used by the offline upload pipeline. The online webcam monitor
-        continues to call predict() on one frame at a time to minimize latency.
+        Every selected prediction still receives four *consecutive source-frame*
+        inputs. When target_frame_indices is supplied, all other frames are
+        decoded only to maintain temporal context and their output entries stay
+        None. This allows the upload pipeline to match its chosen analysis rate
+        without shifting timestamps or fabricating detections.
         """
         if batch_size < 1:
             raise ValueError("TrackNet batch size must be positive.")
+        target_indices = (
+            None if target_frame_indices is None
+            else {int(index) for index in target_frame_indices if int(index) >= 0}
+        )
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
             raise RuntimeError(f"Cannot open video for TrackNet inference: {video_path}")
@@ -279,32 +287,52 @@ class TrackNetBallDetector:
         median_resized = cv2.resize(median_bgr, (self.width, self.height))
         history: deque[np.ndarray] = deque(maxlen=self.sequence)
         pending: list[list[np.ndarray]] = []
-        predictions = []
+        pending_indices: list[int] = []
+        predictions: list[tuple[float, float, float, float, float] | None] = []
         processed_frames = 0
+        decoded_frames = 0
+
+        def flush_pending():
+            nonlocal processed_frames
+            if not pending:
+                return
+            batch_predictions = self._predict_resized_batch(
+                pending, median_resized, width, height
+            )
+            for target_index, prediction in zip(pending_indices, batch_predictions):
+                predictions[target_index] = prediction
+            processed_frames += len(pending)
+            pending.clear()
+            pending_indices.clear()
+
         try:
             while True:
                 ok, frame = cap.read()
                 if not ok:
                     break
+                source_index = decoded_frames
                 small = cv2.resize(frame, (self.width, self.height))
-                pending.append(previous_frame_window(history, small, self.sequence))
+                predictions.append(None)
+                if target_indices is None or source_index in target_indices:
+                    pending.append(previous_frame_window(history, small, self.sequence))
+                    pending_indices.append(source_index)
                 history.append(small)
-                if len(pending) >= batch_size:
-                    predictions.extend(
-                        self._predict_resized_batch(pending, median_resized, width, height)
-                    )
-                    processed_frames += len(pending)
-                    pending.clear()
-                    if progress_callback is not None and total_frames > 0:
-                        progress_callback(min(0.5, 0.5 * processed_frames / total_frames), processed_frames)
+                decoded_frames += 1
 
-            if pending:
-                predictions.extend(
-                    self._predict_resized_batch(pending, median_resized, width, height)
+                if len(pending) >= batch_size:
+                    flush_pending()
+                    if progress_callback is not None and total_frames > 0:
+                        progress_callback(
+                            min(0.5, 0.5 * decoded_frames / total_frames),
+                            processed_frames,
+                        )
+
+            flush_pending()
+            if progress_callback is not None and total_frames > 0:
+                progress_callback(
+                    min(0.5, 0.5 * decoded_frames / total_frames),
+                    processed_frames,
                 )
-                processed_frames += len(pending)
-                if progress_callback is not None and total_frames > 0:
-                    progress_callback(0.5 * processed_frames / total_frames, processed_frames)
         finally:
             cap.release()
         return predictions
