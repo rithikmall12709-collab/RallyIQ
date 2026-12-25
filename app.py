@@ -661,6 +661,7 @@ if result:
             st.info("No candidate contacts were detected. The ball may be too small, blurred, or occluded in this camera view.")
         else:
             st.caption("These are machine-generated contact candidates, not confirmed strokes. Review them before using the rows as training labels.")
+            st.info("Court-plane ball coordinates are diagnostic projections only. RallyIQ withholds the tactical decision score until it can verify a bounce or landing point; candidate contacts and projected positions are not ground truth.")
             display_columns = [
                 "event_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
                 "projected_court_x", "projected_court_y", "open_space_score", "depth_score",
