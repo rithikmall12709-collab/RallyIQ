@@ -8,7 +8,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 - Live application: not deployed yet. Follow [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) to connect Streamlit Community Cloud and publish the app. See [`STREAMLIT_DEPLOY.md`](STREAMLIT_DEPLOY.md) for the exact deployment and smoke-test steps.
 - Portfolio page: [`docs/index.html`](docs/index.html) (enable GitHub Pages from the `docs/` folder to publish it).
-- Automated public-footage benchmark: [GitHub Actions](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml).
+- Automated public-footage benchmarks: [baseline YOLO benchmark](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/public-video-benchmark.yml) and [YOLO vs. TrackNetV3 comparison](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml).
 - Source code: this GitHub repository.
 - Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
@@ -58,7 +58,7 @@ flowchart TD
 
 ## What the MVP does
 
-- **Video ingest:** MP4, MOV, AVI, MKV, and M4V.
+- **Video ingest and capture diagnostics:** MP4, MOV, AVI, MKV, and M4V. Before analysis, RallyIQ samples the clip for resolution, FPS, brightness, blur, and likely camera movement, then surfaces actionable warnings.
 - **Player detection:** Ultralytics YOLO11n using the general-purpose COCO `person` class.
 - **Ball detection:** optional TrackNetV3 temporal heatmap checkpoint trained for racket-sports footage; falls back to COCO `sports ball` when the checkpoint is not installed.
 - **Player tracking:** gap-aware distance/velocity association with clip-local IDs; identities can still switch after long occlusions or camera cuts.
@@ -66,7 +66,7 @@ flowchart TD
 - **Candidate shot events:** proximity windows are merged into probable contact events with estimated hitter and target.
 - **Tactical baseline:** the code retains explainable feature/coach-model infrastructure, but current events do not receive a tactical-quality score until a verified bounce/landing point is available. Airborne floor projections are diagnostic only.
 - **Human event review:** confirm/reject proximity-based contact candidates and separate trajectory-change candidates, correct shot/context labels, record coach rating, winner ID and notes, then export labeled rows. Signed-in users can persist reviews privately to their account.
-- **Trajectory-change candidates:** use source-frame velocity direction changes to flag possible racket-contact/bounce/occlusion events. These are ambiguous review candidates, not confirmed hits.
+- **Trajectory-change candidates:** use source-frame velocity direction changes to flag near-player contact candidates and unassociated vertical-reversal/bounce candidates. These are ambiguous review candidates, not confirmed hits.
 - **Player accounts and personalization:** optional account creation, scrypt password hashes, account-scoped match history and review labels. Players can identify their own track in each match; only explicitly selected self-tracks contribute to their private movement history and coach-reviewed stroke profile. This is historical-baseline personalization, not per-user neural-weight fine-tuning.
 - **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
 - **Exports:** annotated sampled-frame MP4, event CSV, all tracks, source-frame ball kinematics, pose keypoints, movement summary, and JSON summary. Optional LSTM forecasting appears only when a locally trained checkpoint exists.
