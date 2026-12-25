@@ -674,9 +674,13 @@ if result:
     metrics = st.columns(5)
     metrics[0].metric("Frames analyzed", f"{summary['analyzed_frames']:,}")
     metrics[1].metric("Players tracked", summary["players_tracked"])
+    ball_availability = summary.get(
+        "ball_observation_availability",
+        summary.get("ball_detection_rate", 0.0),
+    )
     metrics[2].metric(
         "Ball observation availability",
-        f"{summary['ball_detection_rate']:.0%}",
+        f"{ball_availability:.0%}",
         help=(
             "Share of analyzed frames containing at least one ball candidate. "
             "This is output availability, not precision, recall, or localization accuracy. "
@@ -726,7 +730,7 @@ if result:
     st.info("Spin analysis: not estimated. " + " ".join(spin_info.get("reasons", [])))
     if summary.get("ball_sampling_warning"):
         st.warning(summary["ball_sampling_warning"])
-    if summary["ball_detection_rate"] < 0.35:
+    if ball_availability < 0.35:
         st.warning("Ball candidates were unavailable in many analyzed frames. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
 
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
