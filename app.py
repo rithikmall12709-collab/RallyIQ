@@ -624,6 +624,33 @@ if result:
 
     court_info = summary.get("court_detection", {})
     st.caption(f"Ball model: {summary.get('ball_model', 'unknown')} · Court registration: {court_info.get('method', 'unknown')} · Tactical score: {summary['score_source']}")
+    tracknet_info = summary.get("tracknet_inference", {})
+    with st.expander("Inference performance & hardware", expanded=False):
+        if tracknet_info.get("enabled"):
+            throughput = tracknet_info.get("throughput_fps")
+            source_rate = float(summary.get("source_fps") or 0.0)
+            details = st.columns(4)
+            details[0].metric("TrackNet throughput", "—" if throughput is None else f"{throughput:.2f} src FPS")
+            details[1].metric("Inference time", f"{tracknet_info.get('elapsed_seconds', 0.0):.1f} s")
+            details[2].metric("Device", str(tracknet_info.get("device") or "unknown").upper())
+            details[3].metric("Batch size", tracknet_info.get("batch_size") or "—")
+            st.caption(
+                f"Memory layout: {tracknet_info.get('memory_format') or 'default'} · "
+                f"CPU threads: {tracknet_info.get('cpu_threads') or 'not applicable'} · "
+                f"CUDA mixed precision: {'on' if tracknet_info.get('mixed_precision') else 'off'}"
+            )
+            if throughput is not None and source_rate > 0 and throughput < source_rate * 0.9:
+                slowdown = source_rate / max(throughput, 1e-6)
+                st.warning(
+                    f"TrackNet is processing at about {throughput:.2f} source FPS versus "
+                    f"{source_rate:.2f} FPS capture ({slowdown:.1f}× slower than real time). "
+                    "This does not affect the saved video timestamps, but long CPU analyses may take substantially longer than clip duration."
+                )
+        else:
+            st.info(
+                f"TrackNet is not installed for this run. The YOLO fallback was sampled at "
+                f"{summary.get('analysis_fps', 0.0):.1f} FPS from a {summary.get('source_fps', 0.0):.1f} FPS source."
+            )
     st.warning("Image speed is measured in pixels per second, not physical mph. A floor homography cannot directly recover an airborne ball's 3-D position.")
     spin_info = summary.get("spin_readiness", {})
     st.info("Spin analysis: not estimated. " + " ".join(spin_info.get("reasons", [])))
