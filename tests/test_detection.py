@@ -17,17 +17,21 @@ class _Tensor:
 
 
 class _Boxes:
-    def __init__(self):
-        self.xyxy = _Tensor([
-            [10, 10, 30, 50],
-            [100, 100, 110, 110],
-        ])
-        self.conf = _Tensor([0.9, 0.8])
-        self.cls = _Tensor([0, 32])
+    def __init__(self, requested_classes=None):
+        xyxy = np.asarray([[10, 10, 30, 50], [100, 100, 110, 110]])
+        conf = np.asarray([0.9, 0.8])
+        cls = np.asarray([0, 32])
+        if requested_classes is not None:
+            mask = np.isin(cls, requested_classes)
+            xyxy, conf, cls = xyxy[mask], conf[mask], cls[mask]
+        self.xyxy = _Tensor(xyxy)
+        self.conf = _Tensor(conf)
+        self.cls = _Tensor(cls)
 
 
 class _Result:
-    boxes = _Boxes()
+    def __init__(self, requested_classes=None):
+        self.boxes = _Boxes(requested_classes)
 
 
 class _FakeModel:
@@ -36,7 +40,7 @@ class _FakeModel:
 
     def predict(self, **kwargs):
         self.calls.append(kwargs)
-        return [_Result()]
+        return [_Result(kwargs.get("classes"))]
 
 
 class DetectionSelectionTests(unittest.TestCase):
