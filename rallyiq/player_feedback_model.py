@@ -192,10 +192,16 @@ def train_private_feedback_model(
             "message": "The private model did not beat the held-out mean-rating baseline. No model was saved.",
         }
 
+    # The holdout result above is final for this training run. Once the model
+    # has passed the baseline gate, refit the artifact on all eligible personal
+    # labels so the deployed account model benefits from the complete dataset.
+    final_model = _build_model()
+    final_model.fit(X, y)
+
     output_path = personal_model_path(user_id, model_root)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
-        "model": model,
+        "model": final_model,
         "metadata": {
             "purpose": "predict this account's historical coach rating",
             "user_fingerprint": hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:20],
@@ -203,6 +209,7 @@ def train_private_feedback_model(
             "metrics": metrics,
             "trained_examples": int(len(y)),
             "trained_matches": int(len(np.unique(groups))),
+            "evaluation_split": "match-group holdout before final full-data refit",
             "scope": "private to one account; no cross-user data",
         },
     }
