@@ -504,6 +504,7 @@ analysis_signature = {
     "analysis_fps": float(sample_fps),
     "detector_confidence": round(float(confidence), 4),
     "pose_enabled": bool(pose_enabled),
+    "inference_device": device,
     "ball_model": "tracknet_v3" if tracknet_enabled else "yolo_coco_sports_ball",
     "court_method": court_detection.method if court_detection is not None else "manual",
 }
@@ -542,7 +543,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
 
 result = st.session_state.get(f"rallyiq_result_{session_key}")
 if result and user_id:
-    saved_match_state_key = f"rallyiq_match_saved_{user_id}_{session_key}"
+    saved_match_state_key = f"rallyiq_match_saved_{user_id}_{match_key}"
     if not st.session_state.get(saved_match_state_key):
         try:
             save_match(
