@@ -142,10 +142,11 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
                 go.Scatter(
                     x=ball_rows.court_x,
                     y=ball_rows.court_y,
-                    mode="markers",
-                    name="Ball detections",
-                    marker=dict(size=4),
-                    opacity=0.75,
+                    mode="lines+markers",
+                    name="Ball trajectory (court-plane projection)",
+                    marker=dict(size=5),
+                    line=dict(width=2, color="#e9c46a"),
+                    opacity=0.85,
                 )
             )
     if not events.empty:
@@ -330,22 +331,52 @@ if result:
     st.subheader("3. Match analysis")
     summary = result["summary"]
     metrics = st.columns(5)
-    metrics[0].metric("Sampled frames", f"{summary['analyzed_frames']:,}")
-    metrics[1].metric("Player track IDs", summary["players_tracked"])
-    metrics[2].metric("Ball detection", f"{summary['ball_detection_rate']:.0%}")
-    metrics[3].metric("Shot candidates", summary["candidate_shot_events"])
-    score = summary["mean_decision_score"]
-    metrics[4].metric("Mean tactical score", "—" if score is None else f"{score:.1f}/100")
+    metrics[0].metric("Frames analyzed", f"{summary['analyzed_frames']:,}")
+    metrics[1].metric("Players tracked", summary["players_tracked"])
+    metrics[2].metric("Ball detection rate", f"{summary['ball_detection_rate']:.0%}")
+    image_speed = summary.get("median_image_speed_px_s")
+    metrics[3].metric("Median image speed", "—" if image_speed is None else f"{image_speed:,.0f} px/s")
+    metrics[4].metric("Shot candidates", summary["candidate_shot_events"])
 
+    court_info = summary.get("court_detection", {})
+    st.caption(f"Ball model: {summary.get('ball_model', 'unknown')} · Court registration: {court_info.get('method', 'unknown')} · Tactical score: {summary['score_source']}")
+    st.warning("Image speed is measured in pixels per second, not physical mph. A floor homography cannot directly recover an airborne ball's 3-D position.")
+    spin_info = summary.get("spin_readiness", {})
+    st.info("Spin analysis: not estimated. " + " ".join(spin_info.get("reasons", [])))
+    if summary.get("ball_sampling_warning"):
+        st.warning(summary["ball_sampling_warning"])
     if summary["ball_detection_rate"] < 0.35:
-        st.warning("Ball detection was sparse. Shot destinations and tactical scores may be unreliable; try a clearer, closer, higher-resolution recording or a lower confidence threshold.")
-    st.caption(f"Scoring source: {summary['score_source']}. Candidate events are not confirmed shot contacts.")
+        st.warning("Ball detection was sparse. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
 
-    tab1, tab2, tab3, tab4 = st.tabs(["Court map", "Shot events", "Annotated video", "Coach evaluation"])
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(["Court map", "Ball trajectory", "Shot events", "Video replay", "Coach review"])
     with tab1:
         st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
-        st.caption(f"The court map is a perspective-corrected visualization. It displays the two longest player-track segments. The pipeline retained {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections after court-region filtering. Track IDs can still fragment after occlusions or missed detections.")
+        st.caption(f"The court map displays the two longest player-track segments and the ball's court-plane projection. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
     with tab2:
+        ball_rows = result["tracks"][(result["tracks"].object_type == "ball") & (result["tracks"].track_id == "ball")].copy()
+        visible = ball_rows.dropna(subset=["pixel_x", "pixel_y"])
+        if not visible.empty:
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(
+                x=visible.timestamp_s, y=visible.image_speed_px_s,
+                mode="lines+markers", name="Image-plane velocity",
+                line=dict(width=2, color="#70d6a5"),
+                hovertemplate="t=%{x:.2f}s<br>%{y:.0f} px/s<extra></extra>",
+            ))
+            fig.update_layout(
+                height=330, margin=dict(l=12, r=12, t=20, b=10),
+                xaxis_title="Video time (s)", yaxis_title="Image-plane speed (px/s)",
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            )
+            st.plotly_chart(fig, width="stretch")
+            st.dataframe(
+                visible[["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg"]],
+                width="stretch", hide_index=True,
+            )
+        else:
+            st.info("No visible ball detections were available for a trajectory.")
+        st.caption("The chart uses observed image positions and timestamps. It is not a 3-D flight reconstruction or radar-equivalent speed measurement. Spin RPM is withheld until the ball surface can be reliably resolved by a validated model.")
+    with tab3:
         events = result["events"]
         if events.empty:
             st.info("No candidate contacts were detected. This often means the ball was too small/occluded for the general-purpose detector, or the camera view was unsuitable.")
@@ -359,10 +390,10 @@ if result:
             st.download_button("Download shot events CSV", result["events_csv"].read_bytes(), file_name="rallyiq_events.csv", mime="text/csv")
         st.download_button("Download all player/ball tracks CSV", result["tracks_csv"].read_bytes(), file_name="rallyiq_tracks.csv", mime="text/csv")
         st.download_button("Download analysis summary JSON", result["summary_json"].read_bytes(), file_name="rallyiq_summary.json", mime="application/json")
-    with tab3:
+    with tab4:
         st.video(str(result["annotated_video"]))
         st.caption("This is a sampled-frame analysis replay, not the original full-frame-rate recording.")
-    with tab4:
+    with tab5:
         st.write("Rate each candidate shot from 1–5 and enter the winning player ID for its point. The template includes both fields. Player IDs are shown in the annotated video; leave the winner blank when it is unclear.")
         events = result["events"]
         if not events.empty:
@@ -423,4 +454,4 @@ if result:
 
 
 st.divider()
-st.caption("RallyIQ v0.1 · Research prototype. No automatic winner detection, reliable shot classification, spin estimation, or calibrated decision-quality prediction is claimed.")
+st.caption("RallyIQ · Research prototype. Automatic court registration is a geometry-first estimate; physical ball speed, spin RPM, shot contacts, and tactical ratings require further validated models.")
