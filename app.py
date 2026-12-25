@@ -36,7 +36,7 @@ from rallyiq.storage import (
 )
 from rallyiq.player_feedback_model import (
     load_private_feedback_model,
-    predict_private_coach_ratings,
+    predict_private_self_track_coach_ratings,
     train_private_feedback_model,
 )
 
@@ -888,15 +888,14 @@ if result:
                     private_model_error = str(exc)
                 if private_model is not None:
                     self_track_choice = get_player_track_choice(user_id, match_key)
-                    if self_track_choice and str(self_track_choice).startswith("player_"):
-                        self_track_number = int(str(self_track_choice).split("_", 1)[1])
-                        self_hit_events = events[events["hitter_id"] == self_track_number].copy()
-                        private_rating_prediction = predict_private_coach_ratings(user_id, self_hit_events)
+                    private_rating_prediction = predict_private_self_track_coach_ratings(
+                        user_id, events, self_track_choice
+                    )
+                    if private_rating_prediction is not None:
                         review["private_model_coach_rating_estimate"] = np.nan
-                        if private_rating_prediction:
-                            estimates = dict(zip(self_hit_events["event_id"], private_rating_prediction["predicted_ratings"]))
-                            review["private_model_coach_rating_estimate"] = review["event_id"].map(estimates)
-                            st.caption("Your private model estimates your historical coach-rating pattern only on events attributed to your selected player track. Opponent rows are blank. This is not a tactical-quality score and is not used in the match decision score.")
+                        for event_id, rating in private_rating_prediction.items():
+                            review.loc[review["event_id"] == event_id, "private_model_coach_rating_estimate"] = rating
+                        st.caption("Your private model estimates your historical coach-rating pattern only on events attributed to your selected player track. Opponent rows are blank. This is not a tactical-quality score and is not used in the match decision score.")
                 elif private_model_error:
                     st.warning(f"Your private model could not be loaded: {private_model_error}. The original event review remains available.")
             review["reviewed"] = False
