@@ -150,16 +150,13 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
         else:
             opponent_court = None
 
-        open_space, depth, margin = _score_components(target_court, hitter_court, opponent_court)
-        baseline_score = baseline_decision_score(open_space, depth, margin)
-
-        # This is only a floor-plane projection proxy. An airborne ball is not
-        # on the court plane, so this value must never be presented as true 3-D speed.
-        speed = float("nan")
-        contact_ball_court = court.to_court(candidate["ball"])
-        if target_court is not None and contact_ball_court is not None and flight_window_s:
-            # This remains a coarse average over the observed trajectory window.
-            speed = math.dist(contact_ball_court, target_court) / max(0.05, flight_window_s)
+        # The later ball coordinate is projected through a floor-plane homography
+        # only as a diagnostic. It is airborne and is NOT a verified bounce or
+        # landing point, so it must not feed depth, margin, open-space, or quality scores.
+        open_space = float("nan")
+        depth = float("nan")
+        margin = float("nan")
+        baseline_score = float("nan")
 
         if is_point_start:
             shot_type = "serve candidate"
@@ -194,7 +191,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
                 "depth_score": round(depth, 2),
                 "margin_score": round(margin, 2),
                 "contact_distance_ratio": round(candidate["ratio"], 4),
-                "court_plane_projected_speed_mps": round(speed, 3) if np.isfinite(speed) else np.nan,
+                "court_plane_projected_speed_mps": np.nan,
                 "baseline_score": round(baseline_score, 2) if np.isfinite(baseline_score) else np.nan,
                 "candidate_confidence": round(confidence, 3),
                 "court_projection_available": target_court is not None,
@@ -207,7 +204,7 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
         "contact_x", "contact_y", "hitter_x", "hitter_y", "projected_court_x", "projected_court_y",
         "opponent_x", "opponent_y", "open_space_score", "depth_score", "margin_score",
         "contact_distance_ratio", "court_plane_projected_speed_mps", "baseline_score",
-        "candidate_confidence", "target_estimated",
+        "candidate_confidence", "court_projection_available", "projection_is_landing_point",
     ]
     return pd.DataFrame(rows, columns=event_columns)
 
@@ -215,7 +212,8 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
 def build_track_table(frames: list[dict], court: CourtMapper):
     rows = []
     for frame_index, frame in enumerate(frames):
-        ball_court = court.to_court(frame["ball"])
+        # Airborne ball positions remain in image space. A floor homography
+        # cannot turn them into true court coordinates or a landing position.
         # Keep one ball row for every sampled frame, including misses. This is
         # essential for recall evaluation: absence of a row must not be
         # mistaken for a frame that was never sampled.
@@ -228,8 +226,8 @@ def build_track_table(frames: list[dict], court: CourtMapper):
                 "track_id": "ball",
                 "pixel_x": frame["ball"][0] if frame["ball"] is not None else np.nan,
                 "pixel_y": frame["ball"][1] if frame["ball"] is not None else np.nan,
-                "court_x": ball_court[0] if ball_court is not None else np.nan,
-                "court_y": ball_court[1] if ball_court is not None else np.nan,
+                "court_x": np.nan,
+                "court_y": np.nan,
             }
         )
         for player_id, player in frame["players"].items():
