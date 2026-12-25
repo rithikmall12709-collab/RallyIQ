@@ -57,8 +57,14 @@ def summarize_capture_quality(
 
 
 def _global_motion_ratio(previous_gray, current_gray) -> float | None:
-    previous = cv2.resize(previous_gray, (640, 360))
-    current = cv2.resize(current_gray, (640, 360))
+    previous = (
+        previous_gray if previous_gray.shape[:2] == (360, 640)
+        else cv2.resize(previous_gray, (640, 360), interpolation=cv2.INTER_AREA)
+    )
+    current = (
+        current_gray if current_gray.shape[:2] == (360, 640)
+        else cv2.resize(current_gray, (640, 360), interpolation=cv2.INTER_AREA)
+    )
     points = cv2.goodFeaturesToTrack(previous, maxCorners=250, qualityLevel=0.01, minDistance=8)
     if points is None or len(points) < 12:
         return None
@@ -98,8 +104,17 @@ def assess_video_quality(video_path: str | Path, max_frames: int = 9):
         cap.release()
         raise RuntimeError("Video metadata is incomplete or invalid: dimensions and FPS are required.")
 
-    sampled_grays: list[tuple[int, np.ndarray]] = []
+    sampled_grays: list[tuple[int, np.ndarray, float, float]] = []
     decoded_frame_count = 0
+
+    def retain_quality_sample(index: int, frame: np.ndarray) -> None:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        sampled_grays.append((
+            int(index),
+            cv2.resize(gray, (640, 360), interpolation=cv2.INTER_AREA),
+            float(np.mean(gray)),
+            float(cv2.Laplacian(gray, cv2.CV_64F).var()),
+        ))
     try:
         if frame_count > 0:
             indices = np.unique(np.linspace(0, frame_count - 1, min(max_frames, frame_count), dtype=int))
@@ -108,8 +123,7 @@ def assess_video_quality(video_path: str | Path, max_frames: int = 9):
                     continue
                 ok, frame = cap.read()
                 if ok:
-                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    sampled_grays.append((int(index), gray))
+                    retain_quality_sample(int(index), frame)
             if len(sampled_grays) < len(indices):
                 cap.release()
                 cap = cv2.VideoCapture(str(video_path))
@@ -122,13 +136,17 @@ def assess_video_quality(video_path: str | Path, max_frames: int = 9):
                     ok, frame = cap.read()
                     if not ok:
                         break
-                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                     if len(sampled_grays) < max_frames:
-                        sampled_grays.append((decoded_frame_count, gray))
+                        retain_quality_sample(decoded_frame_count, frame)
                     else:
                         replacement = int(rng.integers(0, decoded_frame_count + 1))
                         if replacement < max_frames:
-                            sampled_grays[replacement] = (decoded_frame_count, gray)
+                            # Build the reduced-size sample only when selected
+                            # by reservoir sampling, not for every decoded frame.
+                            retained_before = len(sampled_grays)
+                            retain_quality_sample(decoded_frame_count, frame)
+                            sampled_grays[replacement] = sampled_grays.pop()
+                            assert len(sampled_grays) == retained_before
                     decoded_frame_count += 1
             else:
                 decoded_frame_count = frame_count
@@ -138,13 +156,15 @@ def assess_video_quality(video_path: str | Path, max_frames: int = 9):
                 ok, frame = cap.read()
                 if not ok:
                     break
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 if len(sampled_grays) < max_frames:
-                    sampled_grays.append((decoded_frame_count, gray))
+                    retain_quality_sample(decoded_frame_count, frame)
                 else:
                     replacement = int(rng.integers(0, decoded_frame_count + 1))
                     if replacement < max_frames:
-                        sampled_grays[replacement] = (decoded_frame_count, gray)
+                        retained_before = len(sampled_grays)
+                        retain_quality_sample(decoded_frame_count, frame)
+                        sampled_grays[replacement] = sampled_grays.pop()
+                        assert len(sampled_grays) == retained_before
                 decoded_frame_count += 1
     finally:
         cap.release()
@@ -152,12 +172,9 @@ def assess_video_quality(video_path: str | Path, max_frames: int = 9):
     if not sampled_grays or decoded_frame_count <= 0:
         raise RuntimeError("No decodable video frames were available for quality assessment.")
     sampled_grays.sort(key=lambda item: item[0])
-    brightness_values = [float(np.mean(gray)) for _, gray in sampled_grays]
-    sharpness_values = [
-        float(cv2.Laplacian(gray, cv2.CV_64F).var())
-        for _, gray in sampled_grays
-    ]
-    motion_grays = [cv2.resize(gray, (640, 360)) for _, gray in sampled_grays]
+    motion_grays = [motion_gray for _, motion_gray, _, _ in sampled_grays]
+    brightness_values = [brightness for _, _, brightness, _ in sampled_grays]
+    sharpness_values = [sharpness for _, _, _, sharpness in sampled_grays]
     motion = []
     for previous, current in zip(motion_grays, motion_grays[1:]):
         value = _global_motion_ratio(previous, current)

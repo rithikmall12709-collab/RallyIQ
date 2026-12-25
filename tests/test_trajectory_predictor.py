@@ -2,6 +2,7 @@ import unittest
 
 from rallyiq.trajectory_predictor import (
     load_trajectory_checkpoint_safely,
+    measured_observation_fps,
     prepare_ball_history,
 )
 
@@ -52,6 +53,21 @@ class TrajectoryPredictorInputTests(unittest.TestCase):
             load_trajectory_checkpoint_safely(torch, "trajectory.pt")
         self.assertEqual(torch.calls, 1)
         self.assertTrue(torch.weights_only)
+
+    def test_measured_observation_fps_uses_actual_timestamps(self):
+        frames = [
+            {"timestamp_s": index / 24.0, "ball": (index * 2.0, index * 1.5)}
+            for index in range(20)
+        ]
+        measured = measured_observation_fps(frames)
+        self.assertAlmostEqual(measured, 24.0, places=6)
+        self.assertAlmostEqual(5.0 / measured, 5.0 / 24.0, places=6)
+
+    def test_measured_observation_fps_rejects_invalid_time_sequences(self):
+        frames = [{"timestamp_s": 0.0}, {"timestamp_s": float("nan")}]
+        self.assertIsNone(measured_observation_fps(frames))
+        frames = [{"timestamp_s": 0.0}, {"timestamp_s": 0.0}]
+        self.assertIsNone(measured_observation_fps(frames))
 
     def test_history_requires_compatible_training_fps(self):
         frames = [

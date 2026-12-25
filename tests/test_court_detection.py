@@ -131,6 +131,59 @@ class CourtDetectionTests(unittest.TestCase):
         self.assertGreater(metrics["center_offset_ratio"], 0.18)
 
 
+    def test_high_resolution_court_samples_are_downscaled_and_rescaled(self):
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        resized_quad = np.asarray(
+            [[100, 500], [1180, 500], [1000, 80], [300, 80]],
+            dtype=np.float32,
+        )
+        observed_shapes = []
+
+        class FakeCapture:
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                return {
+                    cv2.CAP_PROP_FRAME_COUNT: 1.0,
+                    cv2.CAP_PROP_FRAME_WIDTH: 2560.0,
+                    cv2.CAP_PROP_FRAME_HEIGHT: 1440.0,
+                    cv2.CAP_PROP_FPS: 30.0,
+                }.get(prop, 0.0)
+
+            def set(self, _prop, _value):
+                return True
+
+            def read(self):
+                return True, frame.copy()
+
+            def release(self):
+                pass
+
+        def detect_sample(sample):
+            observed_shapes.append(sample.shape[:2])
+            return CourtDetection(
+                points=resized_quad.copy(),
+                confidence=0.7,
+                method="test downscaled geometry",
+                diagnostics={},
+            )
+
+        with (
+            patch("rallyiq.court_detection.cv2.VideoCapture", return_value=FakeCapture()),
+            patch("rallyiq.court_detection.detect_court_in_frame", side_effect=detect_sample),
+        ):
+            result = detect_court_in_video("4k-synthetic.mp4", max_frames=1)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(observed_shapes, [(720, 1280)])
+        np.testing.assert_allclose(
+            result.points,
+            resized_quad * np.asarray([2.0, 2.0], dtype=np.float32),
+            atol=1e-5,
+        )
+        self.assertEqual(result.diagnostics["sampled_max_dimension_px"], 1280)
+
     def test_metadata_free_video_uses_deterministic_stream_sampling(self):
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         points = np.asarray(

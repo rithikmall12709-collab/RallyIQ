@@ -19,6 +19,52 @@ class CaptureQualityTests(unittest.TestCase):
         self.assertEqual(result["warnings"], [])
         self.assertFalse(result["scores_are_calibrated_probabilities"] is True)
 
+    def test_high_resolution_quality_motion_uses_reduced_size_samples(self):
+        frame = np.full((1440, 2560, 3), 120, dtype=np.uint8)
+        shapes = []
+
+        class FakeCapture:
+            def __init__(self):
+                self.index = 0
+
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                return {
+                    cv2.CAP_PROP_FRAME_COUNT: 5.0,
+                    cv2.CAP_PROP_FRAME_WIDTH: 2560.0,
+                    cv2.CAP_PROP_FRAME_HEIGHT: 1440.0,
+                    cv2.CAP_PROP_FPS: 30.0,
+                }.get(prop, 0.0)
+
+            def set(self, _prop, value):
+                self.index = int(value)
+                return True
+
+            def read(self):
+                if self.index >= 5:
+                    return False, None
+                self.index += 1
+                return True, frame.copy()
+
+            def release(self):
+                pass
+
+        def check_shapes(previous, current):
+            shapes.extend([previous.shape, current.shape])
+            return 0.001
+
+        with (
+            patch("rallyiq.video_quality.cv2.VideoCapture", return_value=FakeCapture()),
+            patch("rallyiq.video_quality._global_motion_ratio", side_effect=check_shapes),
+        ):
+            result = assess_video_quality("4k-synthetic.mp4", max_frames=5)
+
+        self.assertEqual(result["resolution"], [2560, 1440])
+        self.assertTrue(shapes)
+        self.assertTrue(all(shape == (360, 640) for shape in shapes))
+
     def test_metadata_free_video_quality_uses_decoded_duration(self):
         frame = np.full((720, 1280, 3), 120, dtype=np.uint8)
 

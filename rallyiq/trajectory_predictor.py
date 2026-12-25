@@ -23,6 +23,25 @@ def load_trajectory_checkpoint_safely(torch, checkpoint: str | Path):
         ) from exc
 
 
+def measured_observation_fps(frames: list[dict]) -> float | None:
+    """Measure average observation cadence from the original video timestamps."""
+    if len(frames) < 2:
+        return None
+    try:
+        timestamps = np.asarray(
+            [float(frame["timestamp_s"]) for frame in frames],
+            dtype=float,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not np.isfinite(timestamps).all() or np.any(np.diff(timestamps) <= 0):
+        return None
+    elapsed = float(timestamps[-1] - timestamps[0])
+    if elapsed <= 0:
+        return None
+    return float((len(timestamps) - 1) / elapsed)
+
+
 def prepare_ball_history(
     frames: list[dict],
     width: int,
@@ -42,10 +61,9 @@ def prepare_ball_history(
     if training_fps is not None:
         if not math.isfinite(training_fps) or training_fps <= 0:
             raise ValueError("Trajectory training FPS must be finite and positive.")
-        times = np.asarray([float(frame.get("timestamp_s", np.nan)) for frame in selected], dtype=float)
-        if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+        measured_fps = measured_observation_fps(selected)
+        if measured_fps is None:
             return None
-        measured_fps = (len(times) - 1) / float(times[-1] - times[0])
         relative_error = abs(measured_fps - training_fps) / training_fps
         if relative_error > fps_tolerance:
             return None
@@ -146,6 +164,9 @@ class BallTrajectoryPredictor:
         )
         if history is None:
             return None
+        observation_fps = measured_observation_fps(frames[-self.history_length:])
+        if observation_fps is None:
+            return None
         tensor = self.torch.from_numpy(history[None]).float().to(self.device)
         with self.torch.inference_mode():
             predicted = self.model(tensor)[0].detach().cpu().numpy()
@@ -162,8 +183,9 @@ class BallTrajectoryPredictor:
             "model": "RallyIQ ball-only LSTM",
             "history_length": self.history_length,
             "horizon_frames": self.future_length,
-            "horizon_seconds": round(self.future_length / self.training_fps, 3),
+            "horizon_seconds": round(self.future_length / observation_fps, 3),
             "training_fps": self.training_fps,
+            "observation_fps": round(observation_fps, 3),
             "points": points,
             "coordinate_space": "normalized fixed-camera image plane",
             "interpretation": "learned short-horizon visual forecast; not a 3-D physics simulation",

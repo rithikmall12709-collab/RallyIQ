@@ -356,6 +356,23 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     )
 
 
+def _resize_court_sample(frame: np.ndarray, max_dimension: int = 1280):
+    """Downscale high-resolution court samples before retaining them in memory."""
+    height, width = frame.shape[:2]
+    if height <= 0 or width <= 0:
+        raise ValueError("Court sample frame dimensions must be positive.")
+    scale = min(1.0, float(max_dimension) / max(height, width))
+    if scale < 1.0:
+        resized_width = max(1, int(round(width * scale)))
+        resized_height = max(1, int(round(height * scale)))
+        resized = cv2.resize(frame, (resized_width, resized_height), interpolation=cv2.INTER_AREA)
+    else:
+        resized = frame
+    scale_x = float(width) / float(resized.shape[1])
+    scale_y = float(height) / float(resized.shape[0])
+    return resized, scale_x, scale_y
+
+
 def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_checkpoint: str | Path | None = None) -> CourtDetection | None:
     """Sample a fixed-camera clip and select a temporally consistent court fit.
 
@@ -370,7 +387,7 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
         raise RuntimeError(f"Could not open video for court detection: {video_path}")
     raw_total = float(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     total = int(raw_total) if np.isfinite(raw_total) and raw_total > 0 else 0
-    sampled_frames: list[tuple[int, np.ndarray]] = []
+    sampled_frames: list[tuple[int, np.ndarray, float, float]] = []
     decoded_frame_count = 0
     sampling_mode = "evenly_spaced_seek" if total > 0 else "deterministic_stream_reservoir"
 
@@ -382,7 +399,8 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
                     continue
                 ok, frame = cap.read()
                 if ok:
-                    sampled_frames.append((int(index), frame))
+                    resized, scale_x, scale_y = _resize_court_sample(frame)
+                    sampled_frames.append((int(index), resized, scale_x, scale_y))
             if len(sampled_frames) < len(indices):
                 cap.release()
                 cap = cv2.VideoCapture(str(video_path))
@@ -396,12 +414,14 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
                     ok, frame = cap.read()
                     if not ok:
                         break
+                    resized, scale_x, scale_y = _resize_court_sample(frame)
+                    sample = (decoded_frame_count, resized, scale_x, scale_y)
                     if len(sampled_frames) < max_frames:
-                        sampled_frames.append((decoded_frame_count, frame))
+                        sampled_frames.append(sample)
                     else:
                         replacement = int(rng.integers(0, decoded_frame_count + 1))
                         if replacement < max_frames:
-                            sampled_frames[replacement] = (decoded_frame_count, frame)
+                            sampled_frames[replacement] = sample
                     decoded_frame_count += 1
         else:
             rng = np.random.default_rng(0)
@@ -409,12 +429,14 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
                 ok, frame = cap.read()
                 if not ok:
                     break
+                resized, scale_x, scale_y = _resize_court_sample(frame)
+                sample = (decoded_frame_count, resized, scale_x, scale_y)
                 if len(sampled_frames) < max_frames:
-                    sampled_frames.append((decoded_frame_count, frame))
+                    sampled_frames.append(sample)
                 else:
                     replacement = int(rng.integers(0, decoded_frame_count + 1))
                     if replacement < max_frames:
-                        sampled_frames[replacement] = (decoded_frame_count, frame)
+                        sampled_frames[replacement] = sample
                 decoded_frame_count += 1
     finally:
         cap.release()
@@ -433,13 +455,14 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
         except Exception as exc:
             keypoint_model_error = str(exc)
     learned_candidates = []
-    for _frame_index, frame in sampled_frames:
+    for _frame_index, frame, scale_x, scale_y in sampled_frames:
         if keypoint_detector is not None:
             try:
                 keypoints, keypoint_scores = keypoint_detector.predict(frame)
                 quad = court_quad_from_keypoints(keypoints, frame.shape[1], frame.shape[0])
                 corner_confidence = float(np.mean(keypoint_scores[[4, 5, 6, 7]]))
                 if quad is not None and corner_confidence >= 0.15:
+                    quad = quad * np.asarray([scale_x, scale_y], dtype=np.float32)
                     learned_candidates.append(
                         CourtDetection(
                             points=quad,
@@ -458,6 +481,7 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
 
         result = detect_court_in_frame(frame)
         if result is not None:
+            result.points = result.points * np.asarray([scale_x, scale_y], dtype=np.float32)
             candidates.append(result)
 
     if learned_candidates:
@@ -497,6 +521,7 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
             best.diagnostics["median_corner_spread_px"] = round(spread, 2)
     best.diagnostics["frames_with_detection"] = len(candidates)
     best.diagnostics["sampled_frame_count"] = len(sampled_frames)
+    best.diagnostics["sampled_max_dimension_px"] = 1280
     best.diagnostics["sampling_mode"] = sampling_mode
     if total > 0:
         best.diagnostics["reported_frame_count"] = total
