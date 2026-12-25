@@ -197,10 +197,11 @@ class AccountStorageTests(unittest.TestCase):
         initialize_database(self.db_path)
         with sqlite3.connect(self.db_path) as connection:
             columns = {row[1] for row in connection.execute('PRAGMA table_info(matches)').fetchall()}
-            row = connection.execute("SELECT match_key FROM matches WHERE user_id='legacy-user'").fetchone()
+            row = connection.execute("SELECT match_key, trajectory_events_json FROM matches WHERE user_id='legacy-user'").fetchone()
         self.assertIn('self_track_id', columns)
         self.assertIn('trajectory_events_json', columns)
         self.assertEqual(row[0], 'legacy-match')
+        self.assertEqual(row[1], '[]')
 
     def test_trajectory_change_candidates_are_persisted_and_exported(self):
         account = create_user("player_trajectory", "trajectory-password-123", self.db_path)
