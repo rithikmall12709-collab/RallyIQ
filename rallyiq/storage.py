@@ -13,6 +13,7 @@ import re
 import secrets
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
@@ -37,8 +38,21 @@ def _connect(db_path: str | Path | None = None):
     return connection
 
 
+@contextmanager
+def _connection(db_path: str | Path | None = None):
+    connection = _connect(db_path)
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def initialize_database(db_path: str | Path | None = None):
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
