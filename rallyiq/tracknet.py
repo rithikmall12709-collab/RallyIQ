@@ -368,23 +368,58 @@ class TrackNetBallDetector:
         return predictions
 
 
+def _stream_sample_background(cap, max_samples: int) -> list[np.ndarray]:
+    """Reservoir-sample decoded frames deterministically when seeking is unavailable."""
+    rng = np.random.default_rng(42)
+    samples: list[np.ndarray] = []
+    seen = 0
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        resized = cv2.resize(frame, (512, 288))
+        if seen < max_samples:
+            samples.append(resized)
+        else:
+            replacement_index = int(rng.integers(0, seen + 1))
+            if replacement_index < max_samples:
+                samples[replacement_index] = resized
+        seen += 1
+    return samples
+
+
 def compute_median_background(video_path: str | Path, max_samples: int = 32) -> np.ndarray:
-    """Compute a deterministic median background from evenly-spaced video frames."""
+    """Compute a deterministic median background from sampled video frames.
+
+    Uses evenly spaced seeking when the container reports a valid frame count.
+    If frame count is unavailable or seeking fails, falls back to deterministic
+    reservoir sampling over the decoded stream.
+    """
+    if max_samples < 1:
+        raise ValueError("Background sample count must be positive.")
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Cannot open video for background estimation: {video_path}")
     count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    if count <= 0:
-        cap.release()
-        raise RuntimeError("Video contains no readable frames.")
-    indices = np.linspace(0, count - 1, min(max_samples, count), dtype=int)
-    samples = []
+    samples: list[np.ndarray] = []
     try:
-        for index in np.unique(indices):
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
-            ok, frame = cap.read()
-            if ok:
-                samples.append(cv2.resize(frame, (512, 288)))
+        if count > 0:
+            indices = np.linspace(0, count - 1, min(max_samples, count), dtype=int)
+            for index in np.unique(indices):
+                positioned = cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
+                if not positioned:
+                    samples = []
+                    break
+                ok, frame = cap.read()
+                if ok:
+                    samples.append(cv2.resize(frame, (512, 288)))
+            expected_samples = min(max_samples, count)
+            if len(samples) < expected_samples:
+                # Restart and stream the video if random access was incomplete.
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                samples = _stream_sample_background(cap, max_samples)
+        else:
+            samples = _stream_sample_background(cap, max_samples)
     finally:
         cap.release()
     if not samples:
