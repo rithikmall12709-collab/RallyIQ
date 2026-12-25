@@ -89,39 +89,67 @@ class PlayerTracker:
 
 
 class BallTracker:
-    """Associate ball detections to a single trajectory using a velocity prior."""
+    """Associate ball detections using a gap-aware constant-velocity prior.
 
-    def __init__(self) -> None:
+    Updates are expected once per decoded source frame. Missing observations are
+    retained as None so velocity is measured in pixels per source frame, not
+    per detection. Long gaps widen the gate conservatively and eventually reset
+    the trajectory prior rather than extrapolating indefinitely.
+    """
+
+    def __init__(self, max_prediction_gap: int = 8) -> None:
         self.history: list[tuple[float, float] | None] = []
+        self.max_prediction_gap = max_prediction_gap
 
     def update(self, detections: list[BoxDetection], frame_diagonal: float):
+        current_frame = len(self.history)
+        observations = [
+            (index, point)
+            for index, point in enumerate(self.history)
+            if point is not None
+        ]
+
         if not detections:
             self.history.append(None)
             return None
 
         candidates = [(det.center, det.confidence) for det in detections]
-        previous = next((point for point in reversed(self.history) if point is not None), None)
-        if previous is None:
+        if not observations:
             selected = max(candidates, key=lambda item: item[1])[0]
+            self.history.append(selected)
+            return selected
+
+        previous_index, previous = observations[-1]
+        elapsed = max(1, current_frame - previous_index)
+        earlier = observations[-2] if len(observations) >= 2 else None
+
+        if earlier is None:
+            velocity = (0.0, 0.0)
         else:
-            earlier = next(
-                (point for point in reversed(self.history[:-1]) if point is not None), None
-            ) if len(self.history) > 1 else None
-            if earlier is None:
-                predicted = previous
-            else:
-                predicted = (
-                    previous[0] + (previous[0] - earlier[0]),
-                    previous[1] + (previous[1] - earlier[1]),
-                )
-            gate = max(150.0, frame_diagonal * 0.15)
-            ranked = sorted(
-                candidates,
-                key=lambda item: math.dist(item[0], predicted) - 35.0 * item[1],
+            earlier_index, earlier_point = earlier
+            dt_frames = max(1, previous_index - earlier_index)
+            velocity = (
+                (previous[0] - earlier_point[0]) / dt_frames,
+                (previous[1] - earlier_point[1]) / dt_frames,
             )
-            selected = ranked[0][0]
-            if math.dist(selected, predicted) > gate:
-                selected = max(candidates, key=lambda item: item[1])[0]
+
+        if elapsed > self.max_prediction_gap:
+            predicted = previous
+        else:
+            predicted = (
+                previous[0] + velocity[0] * elapsed,
+                previous[1] + velocity[1] * elapsed,
+            )
+
+        base_gate = max(150.0, frame_diagonal * 0.15)
+        gate = base_gate * min(1.8, 1.0 + 0.12 * max(0, elapsed - 1))
+        ranked = sorted(
+            candidates,
+            key=lambda item: math.dist(item[0], predicted) - 35.0 * item[1],
+        )
+        selected = ranked[0][0]
+        if math.dist(selected, predicted) > gate:
+            selected = max(candidates, key=lambda item: item[1])[0]
 
         self.history.append(selected)
         return selected
