@@ -201,7 +201,7 @@ def main():
     model = build_court_keypoint_model(pretrained=not args.no_imagenet_pretrain).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=3)
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
+    scaler = torch.cuda.amp.GradScaler(enabled=(device.type == "cuda"))
 
     best_error = float("inf")
     output = Path(args.output).resolve()
@@ -216,7 +216,7 @@ def main():
             targets = targets.to(device, non_blocking=True)
             valid = valid.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
-            with torch.autocast(device_type=device.type, enabled=(device.type == "cuda")):
+            with torch.cuda.amp.autocast(enabled=(device.type == "cuda")):
                 predicted = model(images)
                 per_channel = ((predicted - targets) ** 2).mean(dim=(2, 3))
                 loss = (per_channel * valid).sum() / valid.sum().clamp_min(1.0)
