@@ -267,7 +267,7 @@ class TrackNetBallDetector:
                     processed_frames += len(pending)
                     pending.clear()
                     if progress_callback is not None and total_frames > 0:
-                        progress_callback(0.5 * processed_frames / total_frames, processed_frames)
+                        progress_callback(min(0.5, 0.5 * processed_frames / total_frames), processed_frames)
 
             if pending:
                 predictions.extend(
