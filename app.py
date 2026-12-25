@@ -747,7 +747,7 @@ if result:
             review["point_winner_id"] = None
             review["coach_note"] = ""
             if user_id:
-                saved_review_rows = list_event_reviews(user_id, session_key)
+                saved_review_rows = list_event_reviews(user_id, match_key)
                 saved_review_by_id = {row["event_id"]: row for row in saved_review_rows}
                 for row_index, event_id in enumerate(review["event_id"]):
                     saved = saved_review_by_id.get(event_id)
