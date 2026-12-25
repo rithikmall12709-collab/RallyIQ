@@ -321,10 +321,20 @@ def run_analysis(
     events = extract_shot_events(frames, court, sample_fps, match_id)
     events = apply_decision_scores(events)
     tracks = build_track_table(frames, court)
-    kinematics = ball_kinematics(full_ball_frames)
+    # Allow consecutive selected observations at the user's cadence, but do
+    # not bridge a missed selected sample or a longer pause.
+    max_observation_gap_seconds = max(0.18, 1.25 / sample_fps)
+    kinematics = ball_kinematics(
+        full_ball_frames,
+        max_gap_seconds=max_observation_gap_seconds,
+    )
     kinematics_dataframe = pd.DataFrame(kinematics)
     trajectory_events = extract_trajectory_change_candidates(
-        kinematics, frames, frame_width, frame_height
+        kinematics,
+        frames,
+        frame_width,
+        frame_height,
+        max_observation_gap_s=max_observation_gap_seconds,
     )
     pose_dataframe = pd.DataFrame(
         pose_rows(frames),
