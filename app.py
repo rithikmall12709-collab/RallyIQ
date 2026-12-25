@@ -17,6 +17,7 @@ from scipy.stats import spearmanr
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
 from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
+from rallyiq.video_quality import assess_video_quality
 from rallyiq.storage import (
     authenticate_user,
     create_user,
@@ -326,6 +327,31 @@ if not ok:
 
 st.caption(f"{uploaded.name} · {width} × {height} · {source_fps:.1f} FPS · {duration:.1f} seconds")
 
+quality_key = f"rallyiq_capture_quality_{session_key}"
+if quality_key not in st.session_state:
+    with st.spinner("Checking video capture quality..."):
+        try:
+            st.session_state[quality_key] = assess_video_quality(video_path)
+        except Exception as exc:
+            st.session_state[quality_key] = {"profile": "Quality check unavailable", "warnings": [str(exc)]}
+capture_quality = st.session_state[quality_key]
+quality_col1, quality_col2 = st.columns([1, 2])
+with quality_col1:
+    profile = capture_quality.get("profile", "Capture quality unavailable")
+    if profile == "Strong capture conditions":
+        st.success(profile)
+    elif profile == "Usable with caveats":
+        st.warning(profile)
+    else:
+        st.warning(profile)
+with quality_col2:
+    warnings = capture_quality.get("warnings", [])
+    if warnings:
+        for warning in warnings:
+            st.caption("- " + warning)
+    else:
+        st.caption("No major capture-quality issues were detected in the sampled frames. This heuristic check is not an accuracy guarantee.")
+
 with st.expander("Privacy and temporary files"):
     st.write("Your upload and generated files are held in temporary storage for this session. Delete them at any time, including before running analysis.")
     st.button(
@@ -459,6 +485,7 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
                 progress_callback=update_progress,
                 court_detection=court_detection,
                 pose_enabled=pose_enabled,
+                capture_quality=capture_quality,
             )
         st.session_state[f"rallyiq_result_{session_key}"] = result
         st.success("Analysis completed.")
