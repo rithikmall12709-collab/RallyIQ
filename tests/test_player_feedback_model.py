@@ -59,6 +59,19 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
                 [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
                 model_root=temp_dir,
             ))
+            self_track_predictions = predict_private_self_track_coach_ratings(
+                "account-one",
+                [
+                    {"event_id": "self-event", "hitter_id": 1, "shot_type": "groundstroke candidate", "candidate_confidence": 0.8},
+                    {"event_id": "opponent-event", "hitter_id": 2, "shot_type": "serve candidate", "candidate_confidence": 0.9},
+                ],
+                "player_1",
+                model_root=temp_dir,
+            )
+            self.assertEqual(set(self_track_predictions), {"self-event"})
+            self.assertIsNone(predict_private_self_track_coach_ratings(
+                "account-one", [], None, model_root=temp_dir
+            ))
 
     def test_live_shot_type_maps_to_training_categorical_feature(self):
         features = _feature_frame([
