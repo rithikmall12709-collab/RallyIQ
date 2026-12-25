@@ -81,6 +81,21 @@ st.markdown(
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_VIDEO_SECONDS = 45
+ANALYSIS_SCHEMA_VERSION = "2026-12-25.2"
+
+
+def model_file_fingerprint(path: str | Path) -> dict | None:
+    """Return a lightweight checkpoint revision marker for saved review identity."""
+    model_path = Path(path)
+    try:
+        stat = model_path.stat()
+    except OSError:
+        return None
+    return {
+        "filename": model_path.name,
+        "size_bytes": int(stat.st_size),
+        "modified_ns": int(stat.st_mtime_ns),
+    }
 TEMP_ROOT = Path(tempfile.gettempdir())
 UPLOAD_ROOT = TEMP_ROOT / "rallyiq_uploads"
 RESULT_ROOT = TEMP_ROOT / "rallyiq_results"
@@ -520,6 +535,7 @@ else:
 st.caption("The Streamlit app analyzes uploaded clips and generates a near-real-time replay. Experimental local webcam tracking is available separately through scripts/live_camera.py; hosted Streamlit sessions cannot access a visitor's webcam.")
 
 analysis_signature = {
+    "analysis_schema_version": ANALYSIS_SCHEMA_VERSION,
     "video_sha256": file_hash,
     "court_points_px": [[round(float(x), 2), round(float(y), 2)] for x, y in points],
     "analysis_fps": float(sample_fps),
@@ -527,6 +543,15 @@ analysis_signature = {
     "pose_enabled": bool(pose_enabled),
     "inference_device": device,
     "ball_model": "tracknet_v3" if tracknet_enabled else "yolo_coco_sports_ball",
+    "tracknet_checkpoint": model_file_fingerprint(
+        Path(__file__).resolve().parent / "models" / "racketvision" / "balltrack_best.pth"
+    ) if tracknet_enabled else None,
+    "court_keypoint_checkpoint": model_file_fingerprint(
+        Path(__file__).resolve().parent / "models" / "court_keypoints" / "court_keypoints_best.pt"
+    ),
+    "trajectory_checkpoint": model_file_fingerprint(
+        Path(__file__).resolve().parent / "models" / "trajectory" / "ball_lstm_best.pt"
+    ),
     "court_method": court_detection.method if court_detection is not None else "manual",
 }
 match_key = hashlib.sha256(
