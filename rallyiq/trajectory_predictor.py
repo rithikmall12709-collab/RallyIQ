@@ -76,6 +76,8 @@ class BallTrajectoryPredictor:
         layers = int(metadata.get("num_layers", 2))
         dropout = float(metadata.get("dropout", 0.1))
 
+        future_length = self.future_length
+
         class BallLSTM(nn.Module):
             def __init__(self):
                 super().__init__()
@@ -90,7 +92,7 @@ class BallTrajectoryPredictor:
                     nn.LayerNorm(hidden_size),
                     nn.Linear(hidden_size, hidden_size),
                     nn.ReLU(inplace=True),
-                    nn.Linear(hidden_size, self.future_length * 2),
+                    nn.Linear(hidden_size, future_length * 2),
                 )
 
             def forward(self, history):
