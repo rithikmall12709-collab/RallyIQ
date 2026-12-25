@@ -765,6 +765,27 @@ if result:
                 training_col1, training_col2 = st.columns(2)
                 training_col1.metric("Rated self-hit examples", len(training_rows))
                 training_col2.metric("Matches represented", training_match_count)
+                if training_rows:
+                    rating_values = pd.to_numeric(pd.Series([row["coach_rating"] for row in training_rows]), errors="coerce").dropna()
+                    rating_counts = rating_values.value_counts().reindex([1, 2, 3, 4, 5], fill_value=0)
+                    rating_fig = go.Figure(go.Bar(
+                        x=[str(value) for value in rating_counts.index],
+                        y=rating_counts.values,
+                        marker_color="#70d6a5",
+                        hovertemplate="Coach rating %{x}<br>Events=%{y}<extra></extra>",
+                    ))
+                    rating_fig.update_layout(
+                        height=220,
+                        margin=dict(l=8, r=8, t=12, b=8),
+                        xaxis_title="Coach rating (1–5)",
+                        yaxis_title="Reviewed events",
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(0,0,0,0)",
+                        font=dict(color="#d8ebe1"),
+                    )
+                    st.plotly_chart(rating_fig, width="stretch")
+                    if len(rating_values):
+                        st.caption(f"Rating mean {rating_values.mean():.2f} · standard deviation {rating_values.std(ddof=0):.2f}. These describe the supplied coach labels, not objective shot quality.")
                 st.caption("This optional model learns only how your own coach has historically rated your confirmed, self-hit events. It does not train the shared vision model or produce a tactical shot-quality score.")
                 training_result_key = f"private_feedback_training_{user_id}"
                 last_training_result = st.session_state.get(training_result_key)
