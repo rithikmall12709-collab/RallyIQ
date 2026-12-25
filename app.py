@@ -19,6 +19,7 @@ from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
+st.title("🎾 RallyIQ")
 st.markdown(
     """
     <style>
