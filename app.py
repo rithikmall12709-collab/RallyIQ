@@ -716,7 +716,7 @@ if result:
             st.info("No sufficiently continuous, high-confidence trajectory changes were found. This layer works best with TrackNetV3 and original-frame-rate video.")
         else:
             st.dataframe(trajectory_changes, width="stretch", hide_index=True)
-            trajectory_review = trajectory_changes[["trajectory_event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "event_label"]].copy()
+            trajectory_review = trajectory_changes[["trajectory_event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "vertical_velocity_reversal", "possible_bounce_candidate", "suggested_cause", "event_label"]].copy()
             trajectory_review = trajectory_review.rename(columns={"trajectory_event_id": "event_id", "event_label": "initial_context"})
             trajectory_review["reviewed"] = False
             trajectory_review["corrected_shot_type"] = "unclear"
@@ -737,7 +737,7 @@ if result:
                 key=f"trajectory_review_{user_id or 'guest'}_{session_key}",
                 width="stretch",
                 hide_index=True,
-                disabled=["event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "initial_context"],
+                disabled=["event_id", "timestamp_s", "direction_change_deg", "nearest_player_id", "vertical_velocity_reversal", "possible_bounce_candidate", "suggested_cause", "initial_context"],
                 column_config={
                     "reviewed": st.column_config.CheckboxColumn("Reviewed"),
                     "corrected_shot_type": st.column_config.SelectboxColumn(
