@@ -20,11 +20,14 @@ from rallyiq.pipeline import run_analysis
 from rallyiq.storage import (
     authenticate_user,
     create_user,
+    get_player_track_choice,
     list_event_reviews,
     list_matches,
+    player_history,
     profile_summary,
     save_event_reviews,
     save_match,
+    save_player_track,
 )
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
@@ -200,11 +203,14 @@ def render_account_sidebar():
             c1, c2 = st.columns(2)
             c1.metric("Saved matches", stats["matches_saved"])
             c2.metric("Review labels", stats["review_labels"])
-            if stats["median_track_distance_m"] is not None:
+            st.metric("Matches with your track selected", stats["matches_with_self_track"])
+            if stats["median_self_distance_per_min"] is not None:
                 st.caption(
-                    f"Historical median tracked-player distance: "
-                    f"{stats['median_track_distance_m']:.1f} m"
+                    f"Your historical median movement: "
+                    f"{stats['median_self_distance_per_min']:.1f} m/min"
                 )
+            else:
+                st.caption("Select your player track in each match to build a personal movement baseline.")
             with st.expander("My saved match history"):
                 history = list_matches(user_id, limit=10)
                 if history:
