@@ -33,7 +33,7 @@ On Windows with Conda and an NVIDIA GPU:
 powershell -ExecutionPolicy Bypass -File scripts/train_public_ball_model.ps1
 \`\`\`
 
-The script clones the official MIT reference implementation, downloads the public RacketVision dataset and official pretrained TrackNetV3 weights, extracts tennis frames and median backgrounds, creates a tennis-only 12-epoch fine-tuning config, and invokes the upstream trainer.
+The script checks for an NVIDIA GPU, clones the official MIT reference implementation, downloads the public RacketVision dataset and official pretrained TrackNetV3 weights, extracts tennis frames and median backgrounds, creates a tennis-only 12-epoch fine-tuning config, and invokes the upstream trainer.
 
 Training is resource intensive. The supplied upstream code/configuration has not been executed on this user's machine in this session; verify the environment and training logs. For serious model selection, keep the official held-out test split untouched, evaluate precision/recall/F1 and localization error, and compare against the pretrained checkpoint. Do not call training complete until a checkpoint exists and held-out evaluation improves.
 
