@@ -5,7 +5,7 @@ from rallyiq.decision_model import baseline_decision_score
 from rallyiq.events import extract_shot_events
 from rallyiq.detection import BoxDetection
 from rallyiq.pipeline import _filter_singles_player_detections
-from rallyiq.tracking import PlayerTracker
+from rallyiq.tracking import BallTracker, PlayerTracker
 
 
 class RallyIQCoreTests(unittest.TestCase):
@@ -61,6 +61,32 @@ class RallyIQCoreTests(unittest.TestCase):
         tracker.update([], 500.0)
         state = tracker.update([third], 500.0)
         self.assertEqual(list(state.keys()), [1])
+
+
+    def test_ball_tracker_predicts_across_missing_source_frames(self):
+        tracker = BallTracker()
+        tracker.update([BoxDetection(9, 9, 11, 11, 0.9, 32)], 500.0)   # center 10
+        tracker.update([BoxDetection(19, 9, 21, 11, 0.9, 32)], 500.0) # center 20
+        self.assertIsNone(tracker.update([], 500.0))
+        selected = tracker.update([
+            BoxDetection(29, 9, 31, 11, 0.99, 32),  # decoy center 30
+            BoxDetection(39, 9, 41, 11, 0.80, 32),  # expected center 40
+        ], 500.0)
+        self.assertAlmostEqual(selected[0], 40.0, places=5)
+
+    def test_ball_tracker_does_not_extrapolate_indefinitely(self):
+        tracker = BallTracker(max_prediction_gap=2)
+        tracker.update([BoxDetection(9, 9, 11, 11, 0.9, 32)], 500.0)
+        tracker.update([BoxDetection(19, 9, 21, 11, 0.9, 32)], 500.0)
+        for _ in range(4):
+            tracker.update([], 500.0)
+        # After a long observation gap, confidence wins instead of a stale
+        # constant-velocity prediction.
+        selected = tracker.update([
+            BoxDetection(49, 9, 51, 11, 0.4, 32),
+            BoxDetection(89, 9, 91, 11, 0.95, 32),
+        ], 500.0)
+        self.assertAlmostEqual(selected[0], 90.0, places=5)
 
 
 if __name__ == "__main__":
