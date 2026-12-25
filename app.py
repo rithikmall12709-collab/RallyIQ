@@ -230,9 +230,9 @@ default_points = [
 if court_detection is not None:
     points = [(float(x), float(y)) for x, y in court_detection.points]
     confidence_label = "strong line evidence" if court_detection.confidence >= 0.58 else "moderate line evidence" if court_detection.confidence >= 0.38 else "weak line evidence"
-    if confidence_label == "high":
+    if court_detection.confidence >= 0.58:
         st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} line-evidence score")
-    elif confidence_label == "moderate":
+    elif court_detection.confidence >= 0.38:
         st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} line-evidence score")
     else:
         st.warning(f"Weak line evidence · {court_detection.confidence:.0%}. Correct and confirm the boundaries below.")
