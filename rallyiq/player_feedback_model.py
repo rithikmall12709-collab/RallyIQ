@@ -53,15 +53,15 @@ def personal_model_path(user_id: str, model_root: str | Path | None = None) -> P
 
 def _feature_frame(rows: list[dict]) -> pd.DataFrame:
     frame = pd.DataFrame(rows)
+    if "candidate_shot_type" not in frame.columns and "shot_type" in frame.columns:
+        frame["candidate_shot_type"] = frame["shot_type"]
     for column in FEATURE_COLUMNS:
         if column not in frame.columns:
             frame[column] = np.nan if column in NUMERIC_FEATURES else "unknown"
     for column in NUMERIC_FEATURES:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    if "candidate_shot_type" in frame.columns:
-        frame["candidate_shot_type"] = frame["candidate_shot_type"].fillna(
-            frame.get("shot_type", pd.Series("unknown", index=frame.index))
-        )
+    if "shot_type" in frame.columns:
+        frame["candidate_shot_type"] = frame["candidate_shot_type"].fillna(frame["shot_type"])
     for column in CATEGORICAL_FEATURES:
         frame[column] = frame[column].fillna("unknown").astype(str)
     return frame[FEATURE_COLUMNS]
