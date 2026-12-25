@@ -91,6 +91,17 @@ def initialize_database(db_path: str | Path | None = None):
                 UNIQUE(user_id, match_key, event_id)
             );
 
+            CREATE TABLE IF NOT EXISTS coach_plans (
+                plan_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                match_key TEXT,
+                focus TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                plan_json TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_coach_plans_user_date
+                ON coach_plans(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_matches_user_date
                 ON matches(user_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_reviews_user_match
@@ -604,6 +615,7 @@ def export_user_data(user_id: str, db_path: str | Path | None = None):
     return {
         "account": dict(user),
         "matches": output_matches,
+        "coach_training_plans": list_coach_plans(user_id, limit=None, db_path=db_path),
         "player_history": player_history(user_id, db_path),
         "coach_feedback_summary": player_feedback_summary(user_id, db_path),
         "private_coach_rating_model": private_model_export,
@@ -627,3 +639,61 @@ def delete_user(user_id: str, db_path: str | Path | None = None):
             # personal-model artifact is already absent or cannot be removed.
             pass
     return deleted
+
+def save_coach_plan(
+    user_id: str,
+    plan: dict,
+    match_key: str | None = None,
+    db_path: str | Path | None = None,
+):
+    """Persist a player's generated coaching plan to their private account."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("sessions"), list) or not plan["sessions"]:
+        raise ValueError("A valid coaching plan with at least one session is required.")
+    focus = str(plan.get("focus") or "").strip()
+    if not focus or len(focus) > 120:
+        raise ValueError("A valid coaching focus is required.")
+    plan_id = uuid.uuid4().hex
+    created_at = datetime.now(timezone.utc).isoformat()
+    plan_json = json.dumps(_json_safe(plan), separators=(",", ":"), allow_nan=False)
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        exists = connection.execute("SELECT 1 FROM users WHERE user_id=?", (user_id,)).fetchone()
+        if exists is None:
+            raise ValueError("Account does not exist.")
+        connection.execute(
+            "INSERT INTO coach_plans(plan_id, user_id, match_key, focus, created_at, plan_json) VALUES(?,?,?,?,?,?)",
+            (plan_id, user_id, str(match_key) if match_key else None, focus, created_at, plan_json),
+        )
+    return plan_id
+
+
+def list_coach_plans(
+    user_id: str,
+    limit: int | None = 20,
+    db_path: str | Path | None = None,
+):
+    """List only the authenticated player's saved training plans."""
+    initialize_database(db_path)
+    sql = (
+        "SELECT plan_id, match_key, focus, created_at, plan_json "
+        "FROM coach_plans WHERE user_id=? ORDER BY created_at DESC, rowid DESC"
+    )
+    params: tuple = (user_id,)
+    if limit is not None:
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("Plan limit must be a positive integer or None.")
+        sql += " LIMIT ?"
+        params = (user_id, limit)
+    with _connection(db_path) as connection:
+        rows = connection.execute(sql, params).fetchall()
+    return [
+        {
+            "plan_id": row["plan_id"],
+            "match_key": row["match_key"],
+            "focus": row["focus"],
+            "created_at": row["created_at"],
+            "plan": json.loads(row["plan_json"]),
+        }
+        for row in rows
+    ]
+

@@ -22,6 +22,8 @@ from rallyiq.storage import (
     save_event_reviews,
     save_match,
     save_player_track,
+    save_coach_plan,
+    list_coach_plans,
 )
 
 
@@ -288,6 +290,46 @@ class AccountStorageTests(unittest.TestCase):
             self.assertFalse(model_file.exists())
             self.assertEqual(len(list_matches(account["user_id"], db_path=self.db_path)), 1)
             self.assertEqual(len(list_event_reviews(account["user_id"], "kept-match", self.db_path)), 1)
+
+
+
+
+    def test_coach_plans_are_private_and_can_be_exported(self):
+        first = create_user("coach_alpha", "coach-alpha-password", self.db_path)
+        second = create_user("coach_beta", "coach-beta-password", self.db_path)
+        plan = {
+            "focus": "Footwork and recovery",
+            "sessions_per_week": 2,
+            "session_minutes": 45,
+            "sessions": [{"number": 1, "title": "Session 1"}],
+        }
+        plan_id = save_coach_plan(first["user_id"], plan, "match-coach-1", self.db_path)
+        first_plans = list_coach_plans(first["user_id"], db_path=self.db_path)
+        self.assertEqual(len(first_plans), 1)
+        self.assertEqual(first_plans[0]["plan_id"], plan_id)
+        self.assertEqual(first_plans[0]["plan"]["focus"], plan["focus"])
+        self.assertEqual(list_coach_plans(second["user_id"], db_path=self.db_path), [])
+        self.assertEqual(export_user_data(first["user_id"], self.db_path)["coach_training_plans"][0]["plan_id"], plan_id)
+
+    def test_coach_plan_rejects_invalid_records_and_invalid_limits(self):
+        account = create_user("coach_gamma", "coach-gamma-password", self.db_path)
+        with self.assertRaises(ValueError):
+            save_coach_plan(account["user_id"], {"focus": "Footwork and recovery", "sessions": []}, db_path=self.db_path)
+        with self.assertRaises(ValueError):
+            list_coach_plans(account["user_id"], limit=0, db_path=self.db_path)
+        with self.assertRaises(ValueError):
+            save_coach_plan("missing-user", {"focus": "Footwork", "sessions": [{"number": 1}]}, db_path=self.db_path)
+
+    def test_account_deletion_cascades_saved_coach_plans(self):
+        account = create_user("coach_delta", "coach-delta-password", self.db_path)
+        save_coach_plan(
+            account["user_id"],
+            {"focus": "Serve and first ball", "sessions": [{"number": 1}]},
+            db_path=self.db_path,
+        )
+        self.assertEqual(len(list_coach_plans(account["user_id"], db_path=self.db_path)), 1)
+        self.assertTrue(delete_user(account["user_id"], self.db_path))
+        self.assertEqual(list_coach_plans(account["user_id"], db_path=self.db_path), [])
 
 
 if __name__ == "__main__":
