@@ -24,7 +24,7 @@ class FakeDetector:
     def __init__(self, **_kwargs):
         self.frame_number = 0
 
-    def detect(self, _frame):
+    def detect(self, _frame, include_ball=True):
         index = self.frame_number
         self.frame_number += 1
 
