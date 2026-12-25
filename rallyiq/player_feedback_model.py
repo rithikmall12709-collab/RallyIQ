@@ -242,6 +242,52 @@ def load_private_feedback_model(user_id: str, model_root: str | Path | None = No
     return bundle
 
 
+
+def predict_private_self_track_coach_ratings(
+    user_id: str,
+    events,
+    self_track_id: str | None,
+    model_root: str | Path | None = None,
+):
+    """Predict ratings only for events attributed to the selected self-track.
+
+    Opponent rows are never passed into the private model. Returns an
+    event_id -> estimated coach-rating mapping, or None when no model/track
+    is available.
+    """
+    if not self_track_id or not str(self_track_id).startswith("player_"):
+        return None
+    try:
+        self_track_number = int(str(self_track_id).split("_", 1)[1])
+    except (ValueError, IndexError):
+        return None
+
+    if isinstance(events, pd.DataFrame):
+        own_events = events[events["hitter_id"] == self_track_number].copy()
+    else:
+        rows = list(events or [])
+        own_events = [
+            row for row in rows
+            if int(row.get("hitter_id", -1)) == self_track_number
+        ]
+    if len(own_events) == 0:
+        return {}
+
+    prediction = predict_private_coach_ratings(user_id, own_events, model_root=model_root)
+    if prediction is None:
+        return None
+    event_ids = (
+        own_events["event_id"].tolist()
+        if isinstance(own_events, pd.DataFrame)
+        else [row.get("event_id") for row in own_events]
+    )
+    return {
+        str(event_id): float(value)
+        for event_id, value in zip(event_ids, prediction["predicted_ratings"])
+        if event_id is not None
+    }
+
+
 def predict_private_coach_ratings(
     user_id: str,
     events,
