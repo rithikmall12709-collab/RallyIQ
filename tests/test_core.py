@@ -103,6 +103,35 @@ class RallyIQCoreTests(unittest.TestCase):
         ], 500.0)
         self.assertAlmostEqual(selected[0], 40.0, places=5)
 
+    def test_ball_tracker_history_is_bounded_during_long_matches(self):
+        tracker = BallTracker(max_prediction_gap=8)
+        for index in range(10_000):
+            tracker.update([], 500.0)
+        self.assertEqual(tracker.frame_index, 10_000)
+        self.assertLessEqual(len(tracker.history), 10)
+
+    def test_ball_tracker_retains_velocity_after_history_rollover(self):
+        tracker = BallTracker(max_prediction_gap=8)
+        for index in range(100):
+            tracker.update(
+                [BoxDetection(index * 10 - 1, 9, index * 10 + 1, 11, 0.9, 32)],
+                500.0,
+            )
+        # The bounded deque has rolled over, but global frame timing and
+        # the most recent two detections still yield a valid velocity prior.
+        selected = tracker.update([
+            BoxDetection(999, 9, 1001, 11, 0.9, 32),
+            BoxDetection(1019, 9, 1021, 11, 0.99, 32),
+        ], 500.0)
+        self.assertAlmostEqual(selected[0], 1000.0, places=5)
+        self.assertLessEqual(len(tracker.history), 10)
+
+    def test_ball_tracker_rejects_invalid_prediction_window(self):
+        for gap in (0, -1, 1.5, True):
+            with self.subTest(gap=gap):
+                with self.assertRaises(ValueError):
+                    BallTracker(max_prediction_gap=gap)
+
     def test_ball_tracker_does_not_extrapolate_indefinitely(self):
         tracker = BallTracker(max_prediction_gap=2)
         tracker.update([BoxDetection(9, 9, 11, 11, 0.9, 32)], 500.0)

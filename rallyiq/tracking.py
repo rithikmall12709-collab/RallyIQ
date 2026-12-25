@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 
 from .detection import BoxDetection
 
@@ -118,47 +119,52 @@ class BallTracker:
     """
 
     def __init__(self, max_prediction_gap: int = 8) -> None:
-        self.history: list[tuple[float, float] | None] = []
+        if not isinstance(max_prediction_gap, int) or max_prediction_gap < 1:
+            raise ValueError("Maximum ball-prediction gap must be a positive integer.")
         self.max_prediction_gap = max_prediction_gap
+        # Retain only the recent prediction window plus two observations for
+        # velocity estimation. Global frame indices preserve elapsed timing,
+        # while memory and per-update work remain bounded for long matches.
+        self.history: deque[tuple[int, tuple[float, float] | None]] = deque(
+            maxlen=self.max_prediction_gap + 2
+        )
+        self.frame_index = 0
 
     def update(self, detections: list[BoxDetection], frame_diagonal: float):
-        current_frame = len(self.history)
-        observations = [
-            (index, point)
-            for index, point in enumerate(self.history)
-            if point is not None
-        ]
+        current_frame = self.frame_index
+        self.frame_index += 1
 
         if not detections:
-            self.history.append(None)
+            self.history.append((current_frame, None))
             return None
 
+        observations = [item for item in self.history if item[1] is not None]
         candidates = [(det.center, det.confidence) for det in detections]
         if not observations:
             selected = max(candidates, key=lambda item: item[1])[0]
-            self.history.append(selected)
+            self.history.append((current_frame, selected))
             return selected
 
         previous_index, previous = observations[-1]
         elapsed = max(1, current_frame - previous_index)
         earlier = observations[-2] if len(observations) >= 2 else None
 
-        if earlier is None:
-            velocity = (0.0, 0.0)
-        else:
-            earlier_index, earlier_point = earlier
-            dt_frames = max(1, previous_index - earlier_index)
-            velocity = (
-                (previous[0] - earlier_point[0]) / dt_frames,
-                (previous[1] - earlier_point[1]) / dt_frames,
-            )
-
         if elapsed > self.max_prediction_gap:
             # The old path is too stale to be a meaningful prior. Reset
             # association to the strongest current detector observation.
             selected = max(candidates, key=lambda item: item[1])[0]
-            self.history.append(selected)
+            self.history.append((current_frame, selected))
             return selected
+
+        if earlier is None:
+            velocity = (0.0, 0.0)
+        else:
+            earlier_index, earlier_point = earlier
+            elapsed_between_observations = max(1, previous_index - earlier_index)
+            velocity = (
+                (previous[0] - earlier_point[0]) / elapsed_between_observations,
+                (previous[1] - earlier_point[1]) / elapsed_between_observations,
+            )
 
         predicted = (
             previous[0] + velocity[0] * elapsed,
@@ -175,5 +181,5 @@ class BallTracker:
         if math.dist(selected, predicted) > gate:
             selected = max(candidates, key=lambda item: item[1])[0]
 
-        self.history.append(selected)
+        self.history.append((current_frame, selected))
         return selected
