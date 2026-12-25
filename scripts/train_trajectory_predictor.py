@@ -84,7 +84,7 @@ def load_rally_segments(root: Path, match: str, rally: str, max_gap: int = 2):
     frame_numbers = pd.to_numeric(df["Frame"], errors="coerce").to_numpy()
     x_values = pd.to_numeric(df["X"], errors="coerce").to_numpy()
     y_values = pd.to_numeric(df["Y"], errors="coerce").to_numpy()
-    visible_values = pd.to_numeric(df["Visibility"], errors="coerce").fillna(0).to_numpy() if hasattr(pd.to_numeric(df["Visibility"], errors="coerce"), "fillna") else np.nan_to_num(pd.to_numeric(df["Visibility"], errors="coerce").to_numpy(), nan=0)
+    visible_values = pd.to_numeric(df["Visibility"], errors="coerce").fillna(0).to_numpy(dtype=float)
 
     valid_frame_numbers = np.isfinite(frame_numbers)
     if not valid_frame_numbers.any():
