@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from rallyiq.player_feedback_model import (
     delete_private_feedback_model,
     personal_model_directory,
     personal_model_path,
+    load_private_feedback_model,
     predict_private_coach_ratings,
     predict_private_self_track_coach_ratings,
     _feature_frame,
@@ -51,6 +53,13 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
                 personal_model_directory("account-two", temp_dir),
             )
             self.assertFalse(personal_model_path("account-two", temp_dir).exists())
+            # Even if an artifact is accidentally copied into another account folder,
+            # the embedded fingerprint must reject loading it there.
+            second_path = personal_model_path("account-two", temp_dir)
+            second_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, second_path)
+            with self.assertRaises(ValueError):
+                load_private_feedback_model("account-two", temp_dir)
             prediction = predict_private_coach_ratings(
                 "account-one",
                 [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
