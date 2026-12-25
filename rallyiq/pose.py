@@ -6,6 +6,7 @@ pose or validated stroke recognition. It is opt-in because inference costs time.
 from __future__ import annotations
 
 import cv2
+import numpy as np
 
 from .court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
 
