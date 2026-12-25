@@ -31,6 +31,7 @@ Last updated: 2026-12-25
 ## Measurement policy
 
 - Ball velocity and direction are reported in image-plane pixels/second and degrees using actual video timestamps. These values depend on camera perspective and are not physical miles per hour.
+- The app's ball-observation availability is the share of analyzed frames with at least one candidate. It is not precision, recall, localization accuracy, or a confidence calibration. Use labeled, frame-aligned precision/recall/F1 and localization error for detector evaluation.
 - Court-plane homography applies to the floor. It does not map an airborne ball to a valid ground coordinate.
 - A possible trajectory reversal is only a candidate. It may represent a racket contact, bounce, occlusion, tracking switch, or detector error.
 - Spin RPM is not estimated. It requires visible seam texture, sufficient frame rate/resolution, and a separately validated estimator.
