@@ -117,6 +117,10 @@ def run_analysis(
     if not cap.isOpened():
         raise RuntimeError(f"Could not open video: {video_path}")
     source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    sample_fps = min(float(sample_fps), float(source_fps))
+    if sample_fps <= 0:
+        cap.release()
+        raise ValueError("Analysis frame rate must be greater than zero.")
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
