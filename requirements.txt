@@ -7,3 +7,4 @@ plotly>=5.24,<7.0
 scipy>=1.13,<2.0
 scikit-learn>=1.5,<2.0
 joblib>=1.4,<2.0
+huggingface_hub>=0.24,<2.0
