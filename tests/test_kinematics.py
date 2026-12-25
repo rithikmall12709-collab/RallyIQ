@@ -18,6 +18,30 @@ class KinematicsTests(unittest.TestCase):
         self.assertIsNone(result[1]["physical_speed_mph"])
         self.assertIsNone(result[1]["spin_rpm"])
 
+    def test_four_fps_observations_still_produce_timestamp_correct_velocity(self):
+        frames = [
+            {
+                "source_frame_index": index * 30 // 4,
+                "timestamp_s": index * 0.25,
+                "ball": (index * 25.0, 40.0),
+            }
+            for index in range(4)
+        ]
+        result = ball_kinematics(frames, max_gap_seconds=0.3125)
+        self.assertAlmostEqual(result[2]["image_speed_px_s"], 100.0, places=4)
+        self.assertFalse(any(row["interpolated"] for row in result))
+
+    def test_missed_low_rate_observation_is_not_interpolated_over_long_elapsed_time(self):
+        frames = [
+            {"timestamp_s": 0.0, "ball": (0.0, 0.0)},
+            {"timestamp_s": 0.25, "ball": None},
+            {"timestamp_s": 0.5, "ball": (50.0, 0.0)},
+        ]
+        result = ball_kinematics(frames, max_gap_frames=2, max_gap_seconds=0.3125)
+        self.assertFalse(result[1]["interpolated"])
+        self.assertIsNone(result[0]["image_speed_px_s"])
+        self.assertIsNone(result[2]["image_speed_px_s"])
+
     def test_large_observation_gap_is_not_reported_as_speed(self):
         frames = [
             {"timestamp_s": 0.0, "ball": (0.0, 0.0)},
