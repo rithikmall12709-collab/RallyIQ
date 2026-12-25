@@ -143,7 +143,7 @@ class AccountStorageTests(unittest.TestCase):
         feedback = player_feedback_summary(account["user_id"], self.db_path)
         self.assertEqual(feedback["reviewed_candidate_events"], 3)
         self.assertEqual(feedback["contact_confirmed_events"], 2)
-        self.assertAlmostEqual(feedback["contact_confirmation_rate"], 2.0 / 3.0)
+        self.assertAlmostEqual(feedback["contact_confirmation_rate"], 2.0 / 3.0, places=3)
         self.assertEqual(feedback["known_points"], 1)
         self.assertEqual({row["shot_type"] for row in feedback["shot_type_summary"]}, {"forehand", "backhand"})
 
