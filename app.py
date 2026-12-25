@@ -395,6 +395,110 @@ if uploaded is None:
         "**Best first test:** a full-court practice recording, fixed camera, good lighting, "
         "and as few obstructions as possible. Start with a short clip (20–45 seconds)."
     )
+    st.divider()
+    st.markdown(
+        '<div class="coach-panel"><div class="coach-eyebrow">RallyIQ Coach · Available without video</div>'
+        '<h3 style="margin:.3rem 0 0;color:#effaf5">Build your next practice week</h3>'
+        '<p>Choose a development focus and generate a progressive training plan. Upload a match later to add measured movement context.</p></div>',
+        unsafe_allow_html=True,
+    )
+    standalone_plan_key = "rallyiq_standalone_coach_plan"
+    with st.form("rallyiq_standalone_coach_form"):
+        standalone_left, standalone_right = st.columns(2)
+        with standalone_left:
+            standalone_focus = st.selectbox("Primary training focus", COACH_FOCUS_AREAS, key="rallyiq_standalone_focus")
+            standalone_level = st.selectbox("Current playing level", COACH_LEVELS, index=1, key="rallyiq_standalone_level")
+            standalone_goal = st.text_input(
+                "Your goal",
+                placeholder="Example: improve second-serve reliability",
+                max_chars=240,
+                key="rallyiq_standalone_goal",
+            )
+        with standalone_right:
+            standalone_frequency = st.select_slider(
+                "Court sessions per week", options=[2, 3, 4], value=3,
+                key="rallyiq_standalone_frequency",
+            )
+            standalone_duration = st.selectbox(
+                "Minutes per session", COACH_DURATIONS, index=1,
+                key="rallyiq_standalone_duration",
+            )
+            st.caption("Sessions progress from controlled reps to variation and point-like pressure.")
+        standalone_generate = st.form_submit_button("Build practice plan", type="primary", width="stretch")
+    if standalone_generate:
+        try:
+            st.session_state[standalone_plan_key] = build_training_plan(
+                standalone_focus,
+                sessions_per_week=int(standalone_frequency),
+                session_minutes=int(standalone_duration),
+                experience_level=standalone_level,
+                athlete_goal=standalone_goal,
+            )
+            st.session_state.pop(f"{standalone_plan_key}_saved_id", None)
+            st.session_state.pop(f"{standalone_plan_key}_error", None)
+        except Exception as exc:
+            st.session_state[f"{standalone_plan_key}_error"] = str(exc)
+    if st.session_state.get(f"{standalone_plan_key}_error"):
+        st.error(st.session_state[f"{standalone_plan_key}_error"])
+    if user_id:
+        with st.expander("My saved training plans", expanded=False):
+            standalone_saved_plans = list_coach_plans(user_id, limit=8)
+            if not standalone_saved_plans:
+                st.caption("Saved plans will appear here.")
+            else:
+                for saved_plan in standalone_saved_plans:
+                    saved_col, load_col = st.columns([4, 1])
+                    saved_col.markdown(f"**{saved_plan['focus']}**")
+                    saved_col.caption(
+                        f"{saved_plan['created_at'][:10]} · "
+                        f"{saved_plan['plan'].get('sessions_per_week', '—')} sessions/week"
+                    )
+                    if load_col.button("Load", key=f"load_standalone_plan_{saved_plan['plan_id']}"):
+                        st.session_state[standalone_plan_key] = saved_plan["plan"]
+                        st.session_state[f"{standalone_plan_key}_saved_id"] = saved_plan["plan_id"]
+                        st.rerun()
+    standalone_plan = st.session_state.get(standalone_plan_key)
+    if standalone_plan:
+        st.success(
+            f"{standalone_plan['sessions_per_week']} sessions · {standalone_plan['session_minutes']} minutes · "
+            f"{standalone_plan['experience_level']} · {standalone_plan['focus']}"
+        )
+        if user_id and not st.session_state.get(f"{standalone_plan_key}_saved_id"):
+            if st.button("Save plan to my player account", key="save_standalone_coach_plan"):
+                try:
+                    st.session_state[f"{standalone_plan_key}_saved_id"] = save_coach_plan(user_id, standalone_plan)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Could not save your plan: {exc}")
+        elif user_id:
+            st.caption("This plan is saved to your private player account.")
+        for standalone_session in standalone_plan["sessions"]:
+            with st.container(border=True):
+                st.markdown(f"**{standalone_session['title']}**")
+                st.caption(standalone_session["emphasis"])
+                warm = standalone_session["warmup"]
+                st.checkbox(
+                    f"{warm['name']} · {warm['minutes']} min",
+                    key=f"standalone_done_{st.session_state.get(f'{standalone_plan_key}_saved_id') or 'draft'}_{standalone_session['number']}_warm",
+                )
+                st.caption(f"{warm['dose']}  \nCue: {warm['cue']}")
+                for drill_index, drill in enumerate(standalone_session["drills"]):
+                    st.checkbox(
+                        f"{drill['name']} · {drill['minutes']} min",
+                        key=f"standalone_done_{st.session_state.get(f'{standalone_plan_key}_saved_id') or 'draft'}_{standalone_session['number']}_{drill_index}",
+                    )
+                    st.write(drill["setup"])
+                    st.caption(f"**Dose:** {drill['dose']}  \n**Cue:** {drill['cue']}  \n**Track:** {drill['success']}")
+        st.warning(standalone_plan["safety_note"])
+        st.download_button(
+            "Download weekly practice plan",
+            training_plan_markdown(standalone_plan).encode("utf-8"),
+            file_name="rallyiq_weekly_practice_plan.md",
+            mime="text/markdown",
+            key="download_standalone_coach_plan",
+        )
+    else:
+        st.caption("You can build a practice plan here without uploading footage. Coach Studio adds player-specific clip context after analysis.")
     st.stop()
 
 if uploaded.size > MAX_UPLOAD_BYTES:
