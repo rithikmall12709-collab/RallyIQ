@@ -12,6 +12,20 @@ import cv2
 import numpy as np
 
 
+def previous_frame_window(history, current_frame, sequence: int = 4):
+    """Match RacketVision TrackNetV3 inference: prior frames predict current frame.
+
+    At the beginning of a clip, repeat the first decoded frame to fill history,
+    matching the upstream frame-index convention.
+    """
+    frames = list(history)
+    if not frames:
+        frames = [current_frame]
+    first = frames[0]
+    while len(frames) < sequence:
+        frames.insert(0, first)
+    return frames[-sequence:]
+
 class TrackNetBallDetector:
     """Load an official TrackNetV3 checkpoint and predict one ball center."""
 
