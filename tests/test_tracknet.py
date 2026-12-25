@@ -317,6 +317,55 @@ class TrackNetWindowTests(unittest.TestCase):
         self.assertEqual(progress[-1], (0.5, 5))
         self.assertTrue(capture.released)
 
+    def test_median_background_reopens_video_when_random_seeking_fails(self):
+        from unittest.mock import patch
+        import cv2
+        from rallyiq.tracknet import compute_median_background
+
+        frames = [
+            np.full((32, 64, 3), value, dtype=np.uint8)
+            for value in (10, 20, 30, 40)
+        ]
+
+        class FakeCapture:
+            def __init__(self, seek_supported):
+                self.seek_supported = seek_supported
+                self.index = 0
+                self.released = False
+
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                if prop == cv2.CAP_PROP_FRAME_COUNT:
+                    return len(frames)
+                return 0
+
+            def set(self, prop, value):
+                return self.seek_supported
+
+            def read(self):
+                if self.index >= len(frames):
+                    return False, None
+                frame = frames[self.index]
+                self.index += 1
+                return True, frame
+
+            def release(self):
+                self.released = True
+
+        first = FakeCapture(seek_supported=False)
+        reopened = FakeCapture(seek_supported=True)
+        with patch(
+            "rallyiq.tracknet.cv2.VideoCapture",
+            side_effect=[first, reopened],
+        ):
+            background = compute_median_background("no-seek.mp4", max_samples=4)
+
+        self.assertEqual(tuple(background[100, 100]), (25, 25, 25))
+        self.assertTrue(first.released)
+        self.assertTrue(reopened.released)
+
     def test_median_background_streams_when_frame_count_is_unavailable(self):
         from unittest.mock import patch
         import cv2
