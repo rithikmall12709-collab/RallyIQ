@@ -47,7 +47,8 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
             self.assertEqual(result["status"], "saved")
             self.assertLess(result["metrics"]["mae"], result["metrics"]["mean_baseline_mae"])
             self.assertGreaterEqual(result["metrics"]["test_matches"], 1)
-            self.assertTrue(personal_model_path("account-one", temp_dir).exists())            trained_bundle = load_private_feedback_model("account-one", temp_dir)
+            self.assertTrue(personal_model_path("account-one", temp_dir).exists())
+            trained_bundle = load_private_feedback_model("account-one", temp_dir)
             self.assertEqual(trained_bundle["metadata"]["trained_examples"], 100)
             self.assertIn("match-group holdout", trained_bundle["metadata"]["evaluation_split"])
             self.assertNotEqual(
