@@ -119,11 +119,18 @@ def run_analysis(
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Could not open video: {video_path}")
-    source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    sample_fps = min(float(sample_fps), float(source_fps))
-    if sample_fps <= 0:
+    source_fps = float(cap.get(cv2.CAP_PROP_FPS))
+    if not math.isfinite(source_fps) or source_fps <= 0:
         cap.release()
-        raise ValueError("Analysis frame rate must be greater than zero.")
+        raise RuntimeError(
+            "The source video does not report a valid frame rate. Re-export it as an MP4 "
+            "with a constant, valid FPS value before analysis."
+        )
+    requested_sample_fps = float(sample_fps)
+    if not math.isfinite(requested_sample_fps) or requested_sample_fps <= 0:
+        cap.release()
+        raise ValueError("Analysis frame rate must be a finite number greater than zero.")
+    sample_fps = min(requested_sample_fps, source_fps)
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
