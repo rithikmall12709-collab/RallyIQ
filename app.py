@@ -425,12 +425,18 @@ if result:
             st.markdown("**Apparent image-plane velocity**")
             st.plotly_chart(speed_fig, width="stretch")
             st.dataframe(
-                visible[["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg"]],
+                visible[["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg", "image_acceleration_px_s2"]],
                 width="stretch", hide_index=True,
+            )
+            st.download_button(
+                "Download source-rate ball kinematics",
+                result["ball_kinematics_csv"].read_bytes(),
+                file_name="rallyiq_ball_kinematics.csv",
+                mime="text/csv",
             )
         else:
             st.info("No visible ball detections were available for a trajectory.")
-        st.caption("The chart uses observed image positions and timestamps. It is not a 3-D flight reconstruction or radar-equivalent speed measurement. Spin RPM is withheld until the ball surface can be reliably resolved by a validated model.")
+        st.caption("Ball flight is shown in image coordinates at source-video frame rate where TrackNet is installed. Velocity and acceleration are apparent image-plane units, not radar-equivalent mph. Interpolated gaps are explicitly tagged. The floor homography is not used to claim an airborne landing point; spin RPM is withheld until a validated seam-tracking model is available.")
     with tab3:
         pose_summary = summary.get("pose_analysis", {})
         if pose_summary.get("enabled"):
@@ -453,7 +459,7 @@ if result:
         else:
             display_columns = [
                 "event_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
-                "target_x", "target_y", "open_space_score", "depth_score",
+                "projected_court_x", "projected_court_y", "open_space_score", "depth_score",
                 "margin_score", "decision_score", "candidate_confidence", "score_source",
             ]
             st.dataframe(events[display_columns], width="stretch", hide_index=True)
