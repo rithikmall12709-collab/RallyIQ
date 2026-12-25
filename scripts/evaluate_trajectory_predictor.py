@@ -60,6 +60,9 @@ def main():
     print(f"test windows: {len(dataset):,}")
     print(f"test ADE (px on 1920x1080): {metrics['ade_px_on_1920x1080']:.3f}")
     print(f"test FDE (px on 1920x1080): {metrics['fde_px_on_1920x1080']:.3f}")
+    print(f"constant-velocity ADE: {metrics['constant_velocity_ade_px_on_1920x1080']:.3f}")
+    print(f"constant-velocity FDE: {metrics['constant_velocity_fde_px_on_1920x1080']:.3f}")
+    print(f"ADE improvement vs constant velocity: {metrics['ade_improvement_vs_constant_velocity_pct']}%")
     print("This is the untouched official test split; report the model checkpoint and dataset version with these metrics.")
 
 
