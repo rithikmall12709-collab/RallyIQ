@@ -36,7 +36,6 @@ from rallyiq.storage import (
 )
 from rallyiq.player_feedback_model import (
     load_private_feedback_model,
-    personal_model_path,
     predict_private_coach_ratings,
     train_private_feedback_model,
 )
@@ -872,6 +871,12 @@ if result:
             st.markdown("**Review and label candidate events**")
             review = events[["event_id", "timestamp_s", "hitter_id", "shot_type", "candidate_confidence", "decision_score"]].copy()
             review = review.rename(columns={"shot_type": "initial_shot_type", "decision_score": "heuristic_score"})
+            private_rating_prediction = None
+            if user_id and load_private_feedback_model(user_id) is not None:
+                private_rating_prediction = predict_private_coach_ratings(user_id, events)
+                if private_rating_prediction:
+                    review["private_model_coach_rating_estimate"] = private_rating_prediction["predicted_ratings"]
+                    st.caption("Your private model estimate reflects your own historical coach-rating pattern (1–5). It is subjective, not a tactical-quality score, and is not used in the match decision score.")
             review["reviewed"] = False
             review["contact_confirmed"] = False
             review["corrected_shot_type"] = "unclassified"
@@ -896,7 +901,14 @@ if result:
                 key=f"event_review_{review_owner}_{session_key}",
                 width="stretch",
                 hide_index=True,
-                disabled=["event_id", "timestamp_s", "hitter_id", "initial_shot_type", "candidate_confidence", "heuristic_score"],
+                disabled=[
+                    "event_id", "timestamp_s", "hitter_id", "initial_shot_type",
+                    "candidate_confidence", "heuristic_score",
+                    *(
+                        ["private_model_coach_rating_estimate"]
+                        if "private_model_coach_rating_estimate" in review.columns else []
+                    ),
+                ],
                 column_config={
                     "reviewed": st.column_config.CheckboxColumn("Reviewed"),
                     "contact_confirmed": st.column_config.CheckboxColumn("Real racket contact?"),
@@ -905,6 +917,12 @@ if result:
                         options=["unclassified", "serve", "forehand", "backhand", "volley", "overhead", "other", "not a contact"],
                     ),
                     "coach_rating": st.column_config.NumberColumn("Coach rating (1–5)", min_value=1, max_value=5, step=1),
+                    "private_model_coach_rating_estimate": st.column_config.NumberColumn(
+                        "Your model estimated coach rating (1–5)",
+                        min_value=1,
+                        max_value=5,
+                        format="%.2f",
+                    ),
                     "point_winner_id": st.column_config.NumberColumn("Point winner ID", min_value=1, step=1),
                     "coach_note": st.column_config.TextColumn("Coach note", max_chars=240),
                 },
