@@ -1,8 +1,10 @@
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from rallyiq.storage import create_user, export_user_data
 from rallyiq.player_feedback_model import (
     delete_private_feedback_model,
     personal_model_directory,
