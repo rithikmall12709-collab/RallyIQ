@@ -386,48 +386,65 @@ if result:
         st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
         st.caption(f"The court map displays the two longest player-track segments and the ball's court-plane projection. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
     with tab2:
-        ball_rows = result["tracks"][(result["tracks"].object_type == "ball") & (result["tracks"].track_id == "ball")].copy()
-        visible = ball_rows.dropna(subset=["pixel_x", "pixel_y"])
-        if not visible.empty:
+        kinematics = result["ball_kinematics"]
+        usable = kinematics.dropna(subset=["smoothed_x", "smoothed_y"]).copy() if not kinematics.empty else kinematics
+        if not usable.empty:
             path_fig = go.Figure()
+            observed_points = usable[usable["observed"] == True]
+            interpolated_points = usable[usable["interpolated"] == True]
             path_fig.add_trace(go.Scatter(
-                x=visible.pixel_x, y=visible.pixel_y,
-                mode="lines+markers", name="Observed ball path",
+                x=usable.smoothed_x, y=usable.smoothed_y,
+                mode="lines", name="Smoothed flight path",
                 line=dict(width=2, color="#70d6a5"),
-                marker=dict(
-                    size=7, color=visible.timestamp_s, colorscale="Turbo",
-                    showscale=True, colorbar=dict(title="Time (s)"),
-                ),
-                text=visible.timestamp_s.map(lambda value: f"{value:.2f}s"),
+                hoverinfo="skip",
+            ))
+            path_fig.add_trace(go.Scatter(
+                x=observed_points.smoothed_x, y=observed_points.smoothed_y,
+                mode="markers", name="Observed ball centers",
+                marker=dict(size=6, color=observed_points.timestamp_s, colorscale="Turbo", showscale=True,
+                            colorbar=dict(title="Time (s)")),
+                text=observed_points.timestamp_s.map(lambda value: f"{value:.3f}s"),
                 hovertemplate="%{text}<br>x=%{x:.0f}px · y=%{y:.0f}px<extra></extra>",
             ))
+            if not interpolated_points.empty:
+                path_fig.add_trace(go.Scatter(
+                    x=interpolated_points.smoothed_x, y=interpolated_points.smoothed_y,
+                    mode="markers", name="Short-gap interpolation",
+                    marker=dict(size=7, symbol="x", color="#f0b56b"),
+                    text=interpolated_points.timestamp_s.map(lambda value: f"{value:.3f}s"),
+                    hovertemplate="%{text}<br>interpolated<extra></extra>",
+                ))
             path_fig.update_layout(
-                height=380, margin=dict(l=12, r=12, t=20, b=10),
+                height=400, margin=dict(l=12, r=12, t=20, b=10),
                 xaxis_title="Image X (pixels)", yaxis_title="Image Y (pixels)",
                 yaxis=dict(autorange="reversed"),
                 paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                font=dict(color="#d8ebe1"),
             )
             st.markdown("**Observed 2D ball trajectory**")
             st.plotly_chart(path_fig, width="stretch")
 
-            speed_fig = go.Figure()
-            speed_fig.add_trace(go.Scatter(
-                x=visible.timestamp_s, y=visible.image_speed_px_s,
-                mode="lines+markers", name="Image-plane velocity",
-                line=dict(width=2, color="#70d6a5"),
-                hovertemplate="t=%{x:.2f}s<br>%{y:.0f} px/s<extra></extra>",
-            ))
-            speed_fig.update_layout(
-                height=300, margin=dict(l=12, r=12, t=20, b=10),
-                xaxis_title="Video time (s)", yaxis_title="Image-plane speed (px/s)",
-                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            )
-            st.markdown("**Apparent image-plane velocity**")
-            st.plotly_chart(speed_fig, width="stretch")
-            st.dataframe(
-                visible[["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg", "image_acceleration_px_s2"]],
-                width="stretch", hide_index=True,
-            )
+            speed_rows = usable.dropna(subset=["image_speed_px_s"])
+            if not speed_rows.empty:
+                speed_fig = go.Figure()
+                speed_fig.add_trace(go.Scatter(
+                    x=speed_rows.timestamp_s, y=speed_rows.image_speed_px_s,
+                    mode="lines", name="Image-plane velocity",
+                    line=dict(width=2, color="#70d6a5"),
+                    hovertemplate="t=%{x:.3f}s<br>%{y:.0f} px/s<extra></extra>",
+                ))
+                speed_fig.update_layout(
+                    height=300, margin=dict(l=12, r=12, t=20, b=10),
+                    xaxis_title="Video time (s)", yaxis_title="Image-plane speed (px/s)",
+                    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                    font=dict(color="#d8ebe1"),
+                )
+                st.markdown("**Smoothed apparent image-plane velocity**")
+                st.plotly_chart(speed_fig, width="stretch")
+            table_rows = usable[usable["observed"] == True]
+            columns = ["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg", "image_acceleration_px_s2"]
+            st.dataframe(table_rows[columns], width="stretch", hide_index=True)
+            st.caption(f"{len(observed_points):,} observed ball frames · {len(interpolated_points):,} short-gap interpolations · {summary.get('ball_kinematics_fps', 0):.1f} Hz trajectory source.")
             st.download_button(
                 "Download source-rate ball kinematics",
                 result["ball_kinematics_csv"].read_bytes(),
