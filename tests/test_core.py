@@ -68,6 +68,33 @@ class RallyIQCoreTests(unittest.TestCase):
         self.assertFalse(bool(events.iloc[0]["projection_is_landing_point"]))
         self.assertTrue(pd.isna(events.iloc[0]["baseline_score"]))
 
+    def test_shot_candidates_from_different_players_are_not_merged(self):
+        court = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
+        near_player = {
+            "bbox": (450, 700, 550, 870),
+            "center": (500, 785),
+            "foot": (500, 870),
+        }
+        far_player = {
+            "bbox": (450, 130, 550, 300),
+            "center": (500, 215),
+            "foot": (500, 300),
+        }
+        players = {1: near_player, 2: far_player}
+        frames = [
+            {"timestamp_s": 0.0, "players": players, "ball": (500, 785), "width": 1000, "height": 1000},
+            {"timestamp_s": 0.125, "players": players, "ball": (501, 783), "width": 1000, "height": 1000},
+            {"timestamp_s": 0.5, "players": players, "ball": (500, 215), "width": 1000, "height": 1000},
+            {"timestamp_s": 0.8, "players": players, "ball": (502, 218), "width": 1000, "height": 1000},
+            {"timestamp_s": 0.9, "players": players, "ball": (499, 216), "width": 1000, "height": 1000},
+        ]
+
+        events = extract_shot_events(frames, court, 8.0, "two_hits")
+
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events["hitter_id"].tolist(), [1, 2])
+        self.assertEqual(events["point_id"].tolist(), ["P001", "P001"])
+
     def test_singles_filter_removes_people_outside_the_court(self):
         mapper = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
         detections = [

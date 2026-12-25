@@ -116,7 +116,12 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
     # with the ball closest to the detected hitter's body center.
     merged = []
     for candidate in candidates:
-        if not merged or candidate["timestamp_s"] - merged[-1]["timestamp_s"] > 0.75:
+        same_hitter = bool(merged) and candidate["hitter_id"] == merged[-1]["hitter_id"]
+        within_contact_window = (
+            bool(merged)
+            and candidate["timestamp_s"] - merged[-1]["timestamp_s"] <= 0.75
+        )
+        if not merged or not same_hitter or not within_contact_window:
             merged.append(candidate)
         elif candidate["ratio"] < merged[-1]["ratio"]:
             merged[-1] = candidate
