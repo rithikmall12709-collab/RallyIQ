@@ -20,6 +20,8 @@ from rallyiq.pipeline import run_analysis
 from rallyiq.video_quality import assess_video_quality
 from rallyiq.storage import (
     authenticate_user,
+    delete_user,
+    export_user_data,
     create_user,
     get_player_track_choice,
     list_event_reviews,
@@ -231,6 +233,26 @@ def render_account_sidebar():
                 st.session_state.pop("rallyiq_user_id", None)
                 st.session_state.pop("rallyiq_username", None)
                 st.rerun()
+            st.download_button(
+                "Export my account data (JSON)",
+                json.dumps(export_user_data(user_id), indent=2).encode("utf-8"),
+                file_name=f"rallyiq_account_export_{username}.json",
+                mime="application/json",
+                key=f"export_account_{user_id}",
+            )
+            with st.expander("Delete account and saved data"):
+                st.warning("This permanently deletes your account, saved match summaries, player-track selections, and review labels. It does not delete any separate temporary video upload.")
+                confirm_delete = st.checkbox("I understand this cannot be undone", key=f"confirm_delete_{user_id}")
+                if st.button("Permanently delete my account", disabled=not confirm_delete, key=f"delete_account_{user_id}"):
+                    try:
+                        deleted = delete_user(user_id)
+                        if deleted:
+                            st.session_state.pop("rallyiq_user_id", None)
+                            st.session_state.pop("rallyiq_username", None)
+                            st.success("Account and saved data deleted.")
+                            st.rerun()
+                    except Exception as exc:
+                        st.error(f"Account deletion failed: {exc}")
             st.caption("Saved summaries and review labels are scoped to this account. Uploaded videos are not stored in the account database.")
             return user_id
 
