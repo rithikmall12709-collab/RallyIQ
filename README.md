@@ -119,13 +119,13 @@ The optional court-keypoint and trajectory LSTM models have training scripts but
 
 ## Run locally (Windows PowerShell)
 
-From the repository root:
+From the repository root, double-click `scripts/run_rallyiq.bat`, or run the PowerShell launcher:
 
 ```powershell
 .\scripts\run_rallyiq.ps1
 ```
 
-The launcher creates `.venv`, installs dependencies when `requirements.txt` changes, and starts the app at `http://localhost:8501`. Use `-ForceInstall` to reinstall/update dependencies. If PowerShell blocks local scripts, run `Set-ExecutionPolicy -Scope Process Bypass` in that terminal and then start the launcher.
+The launcher creates `.venv`, selects Python 3.11–3.14, installs dependencies when `requirements.txt` changes, and starts the app at `http://localhost:8501`. Use `-ForceInstall` to reinstall/update dependencies. If PowerShell blocks local scripts, run `Set-ExecutionPolicy -Scope Process Bypass` in that terminal and then start the launcher.
 
 Manual setup is also supported:
 
