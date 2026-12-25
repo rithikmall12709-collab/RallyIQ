@@ -96,12 +96,6 @@ def main():
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     fps_source = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-    # Keep YOLO available whenever it is needed for either players or the
-    # sports-ball fallback. --skip-players must not disable ball detection.
-    needs_yolo = (not args.skip_players) or (tracknet is None)
-    detector = YoloDetector(
-        weights="yolo11n.pt", confidence=args.confidence, image_size=640, device=device
-    ) if needs_yolo else None
     checkpoint = ROOT / "models" / "racketvision" / "balltrack_best.pth"
     tracknet = None
     model_name = "YOLO COCO fallback"
@@ -110,6 +104,13 @@ def main():
         model_name = "RacketVision TrackNetV3"
     elif args.no_tracknet:
         model_name = "YOLO COCO (forced fallback)"
+
+    # Keep YOLO available whenever it is needed for either players or the
+    # sports-ball fallback. --skip-players must not disable ball detection.
+    needs_yolo = (not args.skip_players) or (tracknet is None)
+    detector = YoloDetector(
+        weights="yolo11n.pt", confidence=args.confidence, image_size=640, device=device
+    ) if needs_yolo else None
 
     player_tracker = PlayerTracker()
     ball_tracker = BallTracker()
