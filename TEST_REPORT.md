@@ -4,11 +4,10 @@
 
 ## Automated tests
 
-- GitHub Actions: **95 tests passed** on Python 3.12 in [run 51744444208](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51744444208).
-- Python module compilation completed successfully for the app, computer-vision package, scripts, and evaluation tools.
-- Streamlit `AppTest` startup smoke test passed.
-- Synthetic end-to-end MP4 pipeline test passed.
-- Regression coverage includes court geometry and calibration validation, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, timestamp-aware sparse ball kinematics, event timing, LSTM training-FPS gating, safe weights-only model loading, account isolation, and private-data export/deletion.
+- Last fully completed green run: **95 tests passed** on Python 3.12 in [run 51744444208](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51744444208).
+- That run passed Python module compilation, the Streamlit `AppTest` startup smoke test, and the synthetic end-to-end MP4 pipeline test.
+- Its regression coverage includes court geometry and calibration validation, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, timestamp-aware sparse ball kinematics, event timing, LSTM training-FPS gating, safe weights-only model loading, account isolation, and private-data export/deletion.
+- Subsequent commits added tests for invalid observation timestamps and FPS-aware tracker expiry. The CI workflow now tests both Python 3.12 and the Python 3.14 local-launcher runtime; [the latest matrix run](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51745495500) is queued and has **not yet been verified**.
 
 ## Public-footage benchmark
 
