@@ -99,34 +99,38 @@ def ball_kinematics(frames: Iterable[dict], max_gap_frames: int = 2) -> list[dic
             }
         )
 
-    for segment in _contiguous_segments(valid):
-        if len(segment) < 2:
-            continue
-        sx = _smooth(x_filled[segment])
-        sy = _smooth(y_filled[segment])
-        segment_times = times[segment]
-        if np.any(np.diff(segment_times) <= 0):
-            continue
-        vx = np.gradient(sx, segment_times)
-        vy = np.gradient(sy, segment_times)
-        speed = np.hypot(vx, vy)
-        direction = np.degrees(np.arctan2(-vy, vx))
-        ax = np.gradient(vx, segment_times) if len(segment) >= 3 else np.full(len(segment), np.nan)
-        ay = np.gradient(vy, segment_times) if len(segment) >= 3 else np.full(len(segment), np.nan)
-        acceleration = np.hypot(ax, ay)
+    for contiguous in _contiguous_segments(valid):
+        # A timestamp discontinuity is a real trajectory break even if no
+        # explicit None row exists (for example a dropped/corrupt video segment).
+        time_splits = np.where(np.diff(times[contiguous]) > 0.5)[0] + 1
+        for segment in np.split(contiguous, time_splits):
+            if len(segment) < 2:
+                continue
+            sx = _smooth(x_filled[segment])
+            sy = _smooth(y_filled[segment])
+            segment_times = times[segment]
+            if np.any(np.diff(segment_times) <= 0):
+                continue
+            vx = np.gradient(sx, segment_times)
+            vy = np.gradient(sy, segment_times)
+            speed = np.hypot(vx, vy)
+            direction = np.degrees(np.arctan2(-vy, vx))
+            ax = np.gradient(vx, segment_times) if len(segment) >= 3 else np.full(len(segment), np.nan)
+            ay = np.gradient(vy, segment_times) if len(segment) >= 3 else np.full(len(segment), np.nan)
+            acceleration = np.hypot(ax, ay)
 
-        for local_index, frame_index in enumerate(segment):
-            row = output[int(frame_index)]
-            row["interpolated"] = bool(interpolated[frame_index])
-            row["smoothed_x"] = float(sx[local_index])
-            row["smoothed_y"] = float(sy[local_index])
-            row["image_velocity_x_px_s"] = float(vx[local_index])
-            row["image_velocity_y_px_s"] = float(vy[local_index])
-            row["image_speed_px_s"] = float(speed[local_index])
-            row["image_direction_deg"] = float(direction[local_index])
-            row["image_acceleration_px_s2"] = (
-                float(acceleration[local_index]) if np.isfinite(acceleration[local_index]) else None
-            )
+            for local_index, frame_index in enumerate(segment):
+                row = output[int(frame_index)]
+                row["interpolated"] = bool(interpolated[frame_index])
+                row["smoothed_x"] = float(sx[local_index])
+                row["smoothed_y"] = float(sy[local_index])
+                row["image_velocity_x_px_s"] = float(vx[local_index])
+                row["image_velocity_y_px_s"] = float(vy[local_index])
+                row["image_speed_px_s"] = float(speed[local_index])
+                row["image_direction_deg"] = float(direction[local_index])
+                row["image_acceleration_px_s2"] = (
+                    float(acceleration[local_index]) if np.isfinite(acceleration[local_index]) else None
+                )
 
     return output
 
