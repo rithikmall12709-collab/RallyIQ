@@ -531,7 +531,21 @@ with c1:
 with c2:
     confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
 with c3:
-    device = st.selectbox("Inference device", ["Auto", "CPU", "CUDA"], index=0)
+    cuda_available = False
+    cuda_device_name = None
+    try:
+        import torch
+        cuda_available = bool(torch.cuda.is_available())
+        if cuda_available:
+            cuda_device_name = torch.cuda.get_device_name(0)
+    except Exception:
+        cuda_available = False
+    device_options = ["Auto", "CPU"] + (["CUDA"] if cuda_available else [])
+    device = st.selectbox("Inference device", device_options, index=0)
+    if cuda_available:
+        st.caption(f"CUDA available · {cuda_device_name}")
+    else:
+        st.caption("CUDA is not available on this host; Auto uses CPU.")
 pose_enabled = st.checkbox("Enable player pose and movement analysis", value=False, help="Uses the optional YOLO pose model to estimate body keypoints. Adds compute cost; it does not identify racket contact or validate stroke mechanics.")
 
 if tracknet_enabled:
