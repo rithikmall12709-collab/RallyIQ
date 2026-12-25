@@ -148,6 +148,7 @@ def run_analysis(
     ball_tracker = BallTracker()
     diagonal = math.hypot(frame_width, frame_height)
     frames = []
+    full_ball_frames = []
     trail = []
     frame_index = 0
     next_sample_time = 0.0
@@ -162,6 +163,7 @@ def run_analysis(
             ok, frame = cap.read()
             if not ok:
                 break
+            source_frame_index = frame_index
             timestamp = frame_index / source_fps
             frame_index += 1
 
@@ -182,7 +184,14 @@ def run_analysis(
                         ball_confidence, 32,
                     )
                     latest_ball_state = ball_tracker.update([ball_detection], diagonal)
+            else:
+                latest_ball_state = None
 
+            full_ball_frames.append({
+                "source_frame_index": source_frame_index,
+                "timestamp_s": timestamp,
+                "ball": latest_ball_state,
+            })
             if timestamp + 1e-6 < next_sample_time:
                 continue
             next_sample_time += 1.0 / sample_fps
@@ -197,9 +206,11 @@ def run_analysis(
                 pose_state = assign_poses_to_players(player_state, pose_estimator.detect(frame))
             if tracknet is None:
                 latest_ball_state = ball_tracker.update(yolo_balls, diagonal)
+                full_ball_frames[-1]["ball"] = latest_ball_state
 
             record = {
                 "timestamp_s": timestamp,
+                "source_frame_index": source_frame_index,
                 "players": player_state,
                 "poses": pose_state,
                 "ball": latest_ball_state,
