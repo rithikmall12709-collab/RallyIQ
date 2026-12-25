@@ -234,7 +234,8 @@ def run_analysis(
     events = extract_shot_events(frames, court, sample_fps, match_id)
     events = apply_decision_scores(events)
     tracks = build_track_table(frames, court)
-    kinematics = ball_kinematics(frames)
+    kinematics = ball_kinematics(full_ball_frames)
+    kinematics_dataframe = pd.DataFrame(kinematics)
     pose_dataframe = pd.DataFrame(
         pose_rows(frames),
         columns=["frame_index", "timestamp_s", "player_id", "keypoint", "pixel_x", "pixel_y", "confidence"],
@@ -243,13 +244,19 @@ def run_analysis(
     if kinematics:
         kin_by_frame = {row["frame_index"]: row for row in kinematics}
         ball_mask = tracks["object_type"] == "ball"
-        tracks.loc[ball_mask, "image_speed_px_s"] = tracks.loc[ball_mask, "frame_index"].map(
+        tracks.loc[ball_mask, "image_speed_px_s"] = tracks.loc[ball_mask, "source_frame_index"].map(
             lambda index: kin_by_frame.get(int(index), {}).get("image_speed_px_s")
         )
-        tracks.loc[ball_mask, "image_direction_deg"] = tracks.loc[ball_mask, "frame_index"].map(
+        tracks.loc[ball_mask, "image_direction_deg"] = tracks.loc[ball_mask, "source_frame_index"].map(
             lambda index: kin_by_frame.get(int(index), {}).get("image_direction_deg")
         )
-    speed_values = [row["image_speed_px_s"] for row in kinematics if row["image_speed_px_s"] is not None]
+        tracks.loc[ball_mask, "image_acceleration_px_s2"] = tracks.loc[ball_mask, "source_frame_index"].map(
+            lambda index: kin_by_frame.get(int(index), {}).get("image_acceleration_px_s2")
+        )
+    speed_values = [
+        row["image_speed_px_s"] for row in kinematics
+        if row["observed"] and row["image_speed_px_s"] is not None
+    ]
 
     player_ids = {
         player_id
@@ -287,6 +294,9 @@ def run_analysis(
         },
         "median_image_speed_px_s": round(float(np.median(speed_values)), 2) if speed_values else None,
         "maximum_image_speed_px_s": round(float(np.max(speed_values)), 2) if speed_values else None,
+        "ball_kinematics_observations": int(sum(row["observed"] for row in kinematics)),
+        "ball_kinematics_interpolated": int(sum(row["interpolated"] for row in kinematics)),
+        "ball_kinematics_fps": round(float(source_fps), 3) if tracknet is not None else float(sample_fps),
         "speed_measurement": "image-plane pixels/second only; not physical mph",
         "spin_readiness": spin_readiness(float(source_fps), None, int(ball_frames)),
         "ball_sampling_warning": (
@@ -301,10 +311,12 @@ def run_analysis(
     summary_path = output_dir / "summary.json"
     pose_path = output_dir / "poses.csv"
     movement_path = output_dir / "player_movement.csv"
+    kinematics_path = output_dir / "ball_kinematics.csv"
     events.to_csv(events_path, index=False)
     tracks.to_csv(tracks_path, index=False)
     pose_dataframe.to_csv(pose_path, index=False)
     movement_dataframe.to_csv(movement_path, index=False)
+    kinematics_dataframe.to_csv(kinematics_path, index=False)
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     if progress_callback is not None:
@@ -319,5 +331,7 @@ def run_analysis(
         "tracks_csv": tracks_path,
         "poses_csv": pose_path,
         "player_movement_csv": movement_path,
+        "ball_kinematics_csv": kinematics_path,
+        "ball_kinematics": kinematics_dataframe,
         "summary_json": summary_path,
     }
