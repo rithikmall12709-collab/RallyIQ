@@ -3,16 +3,20 @@ from __future__ import annotations
 
 import json
 import math
+from collections import deque
 from pathlib import Path
 
 import cv2
 import pandas as pd
 
 from .court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
+from .court_detection import detect_court_in_video
+from .kinematics import ball_kinematics, spin_readiness
 from .decision_model import apply_decision_scores
 from .detection import YoloDetector
 from .events import build_track_table, extract_shot_events
 from .tracking import BallTracker, PlayerTracker
+from .tracknet import TrackNetBallDetector, compute_median_background
 
 
 def _draw_overlay(frame, players, ball, court_points, trails):
@@ -79,18 +83,28 @@ def _filter_singles_player_detections(
 
 def run_analysis(
     video_path: str | Path,
-    court_points,
-    output_dir: str | Path,
+    court_points=None,
+    output_dir: str | Path = "outputs",
     sample_fps: float = 8.0,
     weights: str = "yolo11n.pt",
     confidence: float = 0.12,
     device: str | None = None,
     progress_callback=None,
+    tracknet_checkpoint: str | Path | None = None,
 ):
     video_path = Path(video_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     match_id = video_path.stem.replace(" ", "_")[:40]
+    court_detection = None
+    if court_points is None:
+        court_detection = detect_court_in_video(video_path)
+        if court_detection is None:
+            raise RuntimeError(
+                "Automatic court detection could not find a reliable court quadrilateral. "
+                "Use the manual correction controls and retry."
+            )
+        court_points = court_detection.points
     court = CourtMapper(court_points)
 
     cap = cv2.VideoCapture(str(video_path))
@@ -112,6 +126,13 @@ def run_analysis(
         raise RuntimeError("Could not create annotated MP4. Check local video codec support.")
 
     detector = YoloDetector(weights=weights, confidence=confidence, image_size=960, device=device)
+    checkpoint = Path(tracknet_checkpoint) if tracknet_checkpoint else Path(__file__).resolve().parent.parent / "models" / "racketvision" / "balltrack_best.pth"
+    tracknet = None
+    median_background = None
+    if checkpoint.exists():
+        median_background = compute_median_background(video_path)
+        tracknet = TrackNetBallDetector(checkpoint, device=device)
+    frame_window = deque(maxlen=4)
     player_tracker = PlayerTracker()
     ball_tracker = BallTracker()
     diagonal = math.hypot(frame_width, frame_height)
@@ -135,11 +156,26 @@ def run_analysis(
                 continue
             next_sample_time += 1.0 / sample_fps
 
-            people, balls = detector.detect(frame)
+            people, yolo_balls = detector.detect(frame)
             raw_person_detections += len(people)
             people = _filter_singles_player_detections(people, court)
             retained_person_detections += len(people)
             player_state = player_tracker.update(people, diagonal)
+            if tracknet is not None:
+                frame_window.append(frame.copy())
+                prediction = tracknet.predict(list(frame_window), median_background)
+                if prediction is None:
+                    balls = []
+                else:
+                    cx, cy, ball_confidence, box_width, box_height = prediction
+                    from .detection import BoxDetection
+                    balls = [BoxDetection(
+                        cx - box_width / 2, cy - box_height / 2,
+                        cx + box_width / 2, cy + box_height / 2,
+                        ball_confidence, 32,
+                    )]
+            else:
+                balls = yolo_balls
             ball_state = ball_tracker.update(balls, diagonal)
             record = {
                 "timestamp_s": timestamp,
@@ -165,6 +201,17 @@ def run_analysis(
     events = extract_shot_events(frames, court, sample_fps, match_id)
     events = apply_decision_scores(events)
     tracks = build_track_table(frames, court)
+    kinematics = ball_kinematics(frames)
+    if kinematics:
+        kin_by_frame = {row["frame_index"]: row for row in kinematics}
+        ball_mask = tracks["object_type"] == "ball"
+        tracks.loc[ball_mask, "image_speed_px_s"] = tracks.loc[ball_mask, "frame_index"].map(
+            lambda index: kin_by_frame.get(int(index), {}).get("image_speed_px_s")
+        )
+        tracks.loc[ball_mask, "image_direction_deg"] = tracks.loc[ball_mask, "frame_index"].map(
+            lambda index: kin_by_frame.get(int(index), {}).get("image_direction_deg")
+        )
+    speed_values = [row["image_speed_px_s"] for row in kinematics if row["image_speed_px_s"] is not None]
 
     player_ids = {
         player_id
@@ -188,6 +235,20 @@ def run_analysis(
         "candidate_shot_events": int(len(events)),
         "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
         "score_source": str(events["score_source"].iloc[0]) if not events.empty else "not available",
+        "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
+        "court_detection": {
+            "method": court_detection.method if court_detection else "manual calibration",
+            "confidence": round(float(court_detection.confidence), 3) if court_detection else None,
+            "diagnostics": court_detection.diagnostics if court_detection else {},
+        },
+        "median_image_speed_px_s": round(float(np.median(speed_values)), 2) if speed_values else None,
+        "maximum_image_speed_px_s": round(float(np.max(speed_values)), 2) if speed_values else None,
+        "speed_measurement": "image-plane pixels/second only; not physical mph",
+        "spin_readiness": spin_readiness(float(source_fps), None, int(ball_frames)),
+        "ball_sampling_warning": (
+            "Ball trajectory is sparsely sampled; use a higher analysis FPS for better temporal detail."
+            if sample_fps < min(source_fps, 24.0) else None
+        ),
         "important_caveat": "Shot events, ball destinations, and tactical scores are estimates; review before drawing conclusions.",
     }
 
