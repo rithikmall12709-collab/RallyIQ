@@ -96,6 +96,9 @@ def initialize_database(db_path: str | Path | None = None):
                 ON event_reviews(user_id, match_key);
             """
         )
+        match_columns = {row["name"] for row in connection.execute("PRAGMA table_info(matches)").fetchall()}
+        if "self_track_id" not in match_columns:
+            connection.execute("ALTER TABLE matches ADD COLUMN self_track_id TEXT")
 
 
 def _hash_password(password: str, salt: bytes) -> bytes:
@@ -121,7 +124,7 @@ def create_user(username: str, password: str, db_path: str | Path | None = None)
     created_at = datetime.now(timezone.utc).isoformat()
     initialize_database(db_path)
     try:
-        with _connect(db_path) as connection:
+        with _connection(db_path) as connection:
             connection.execute(
                 "INSERT INTO users(user_id, username, salt, password_hash, created_at) VALUES(?,?,?,?,?)",
                 (user_id, username, salt, password_hash, created_at),
@@ -282,28 +285,71 @@ def list_event_reviews(user_id: str, match_key: str, db_path: str | Path | None 
     return [dict(row) for row in rows]
 
 
+def get_player_track_choice(user_id: str, match_key: str, db_path: str | Path | None = None):
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        row = connection.execute(
+            "SELECT self_track_id FROM matches WHERE user_id=? AND match_key=?",
+            (user_id, match_key),
+        ).fetchone()
+    return row["self_track_id"] if row else None
+
+
+def save_player_track(user_id: str, match_key: str, track_id: str, db_path: str | Path | None = None):
+    """Persist the account holder's own tracked player identity for a match."""
+    if not track_id or not str(track_id).startswith("player_"):
+        raise ValueError("Choose one of RallyIQ's detected player tracks.")
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        updated = connection.execute(
+            "UPDATE matches SET self_track_id=? WHERE user_id=? AND match_key=?",
+            (str(track_id), user_id, match_key),
+        )
+        if updated.rowcount == 0:
+            raise ValueError("This match is not saved in your account.")
+
+
+def player_history(user_id: str, db_path: str | Path | None = None):
+    """Return movement rows only for tracks explicitly assigned as self."""
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        rows = connection.execute(
+            "SELECT match_key, video_name, created_at, self_track_id, summary_json FROM matches WHERE user_id=? AND self_track_id IS NOT NULL ORDER BY created_at ASC",
+            (user_id,),
+        ).fetchall()
+    history = []
+    for row in rows:
+        summary = json.loads(row["summary_json"])
+        selected = next((item for item in summary.get("player_movement", []) if item.get("track_id") == row["self_track_id"]), None)
+        if selected is None:
+            continue
+        history.append({
+            "match_key": row["match_key"],
+            "video_name": row["video_name"],
+            "created_at": row["created_at"],
+            "track_id": row["self_track_id"],
+            **selected,
+        })
+    return history
+
+
 def profile_summary(user_id: str, db_path: str | Path | None = None):
-    """Return private historical totals, not a cross-user model update."""
+    """Return private account totals and movement baselines for self-assigned tracks."""
     matches = list_matches(user_id, limit=100, db_path=db_path)
-    distances = []
-    coverages = []
-    total_events = 0
-    total_reviews = 0
-    for match in matches:
-        summary = match["summary"]
-        total_events += int(summary.get("candidate_shot_events", 0))
-        for row in summary.get("player_movement", []):
-            if row.get("distance_m") is not None:
-                distances.append(float(row["distance_m"]))
-            if row.get("coverage_area_m2") is not None:
-                coverages.append(float(row["coverage_area_m2"]))
-        total_reviews += len(list_event_reviews(user_id, match["match_key"], db_path))
+    total_events = sum(int(match["summary"].get("candidate_shot_events", 0)) for match in matches)
+    total_reviews = sum(len(list_event_reviews(user_id, match["match_key"], db_path)) for match in matches)
+    history = player_history(user_id, db_path)
     import statistics
+    distances = [float(item["distance_m"]) for item in history if item.get("distance_m") is not None]
+    per_minute = [float(item["distance_m_per_min"]) for item in history if item.get("distance_m_per_min") is not None]
+    coverages = [float(item["coverage_area_m2"]) for item in history if item.get("coverage_area_m2") is not None]
     return {
         "matches_saved": len(matches),
         "candidate_events": total_events,
         "review_labels": total_reviews,
-        "median_track_distance_m": statistics.median(distances) if distances else None,
-        "median_coverage_area_m2": statistics.median(coverages) if coverages else None,
+        "matches_with_self_track": len(history),
+        "median_self_distance_m": statistics.median(distances) if distances else None,
+        "median_self_distance_per_min": statistics.median(per_minute) if per_minute else None,
+        "median_self_coverage_area_m2": statistics.median(coverages) if coverages else None,
         "history_is_private_to_user_id": user_id,
     }
