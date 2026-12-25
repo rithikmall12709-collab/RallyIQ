@@ -873,10 +873,16 @@ if result:
             review = review.rename(columns={"shot_type": "initial_shot_type", "decision_score": "heuristic_score"})
             private_rating_prediction = None
             if user_id and load_private_feedback_model(user_id) is not None:
-                private_rating_prediction = predict_private_coach_ratings(user_id, events)
-                if private_rating_prediction:
-                    review["private_model_coach_rating_estimate"] = private_rating_prediction["predicted_ratings"]
-                    st.caption("Your private model estimate reflects your own historical coach-rating pattern (1–5). It is subjective, not a tactical-quality score, and is not used in the match decision score.")
+                self_track_choice = get_player_track_choice(user_id, match_key)
+                if self_track_choice and str(self_track_choice).startswith("player_"): 
+                    self_track_number = int(str(self_track_choice).split("_", 1)[1])
+                    self_hit_events = events[events["hitter_id"] == self_track_number].copy()
+                    private_rating_prediction = predict_private_coach_ratings(user_id, self_hit_events)
+                    review["private_model_coach_rating_estimate"] = np.nan
+                    if private_rating_prediction:
+                        estimates = dict(zip(self_hit_events["event_id"], private_rating_prediction["predicted_ratings"]))
+                        review["private_model_coach_rating_estimate"] = review["event_id"].map(estimates)
+                        st.caption("Your private model estimates your historical coach-rating pattern only on events attributed to your selected player track. Opponent rows are blank. This is not a tactical-quality score and is not used in the match decision score.")
             review["reviewed"] = False
             review["contact_confirmed"] = False
             review["corrected_shot_type"] = "unclassified"
