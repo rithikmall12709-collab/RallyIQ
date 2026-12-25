@@ -15,7 +15,31 @@ import cv2
 import numpy as np
 
 from rallyiq.detection import BoxDetection
-from rallyiq.pipeline import run_analysis
+from rallyiq.pipeline import run_analysis, sampled_source_frame_indices
+
+
+class SampledSourceFrameIndexTests(unittest.TestCase):
+    def test_quarter_rate_sampling_selects_exact_four_frame_intervals(self):
+        self.assertEqual(
+            sampled_source_frame_indices(20, source_fps=25.0, sample_fps=6.25),
+            [0, 4, 8, 12, 16],
+        )
+
+    def test_non_integer_rate_uses_same_time_schedule_as_pipeline(self):
+        selected = sampled_source_frame_indices(12, source_fps=25.0, sample_fps=12.0)
+        self.assertEqual(selected, [0, 3, 5, 7, 9, 11])
+
+    def test_sampling_rate_is_capped_at_source_rate(self):
+        self.assertEqual(
+            sampled_source_frame_indices(6, source_fps=25.0, sample_fps=30.0),
+            [0, 1, 2, 3, 4, 5],
+        )
+
+    def test_invalid_sampling_parameters_are_rejected(self):
+        with self.assertRaises(ValueError):
+            sampled_source_frame_indices(10, source_fps=0.0, sample_fps=5.0)
+        with self.assertRaises(ValueError):
+            sampled_source_frame_indices(10, source_fps=25.0, sample_fps=float("nan"))
 
 
 class FakeDetector:
