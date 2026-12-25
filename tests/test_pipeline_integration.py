@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from rallyiq.detection import BoxDetection
-from rallyiq.pipeline import run_analysis, sampled_source_frame_indices
+from rallyiq.pipeline import run_analysis, sampled_source_frame_indices, sampled_ball_prediction_gap
 
 
 class SampledSourceFrameIndexTests(unittest.TestCase):
@@ -34,6 +34,11 @@ class SampledSourceFrameIndexTests(unittest.TestCase):
             sampled_source_frame_indices(6, source_fps=25.0, sample_fps=30.0),
             [0, 1, 2, 3, 4, 5],
         )
+
+    def test_ball_tracker_gap_scales_to_selected_observation_interval(self):
+        self.assertEqual(sampled_ball_prediction_gap(25.0, 4.0), 8)
+        self.assertEqual(sampled_ball_prediction_gap(120.0, 4.0), 31)
+        self.assertEqual(sampled_ball_prediction_gap(120.0, 24.0), 6)
 
     def test_invalid_sampling_parameters_are_rejected(self):
         with self.assertRaises(ValueError):
