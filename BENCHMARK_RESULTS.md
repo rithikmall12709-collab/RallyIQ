@@ -30,7 +30,7 @@ The original unoptimized adapter evaluated every decoded source frame: 200 model
 
 The updated pipeline retains all 200 frames for temporal context but evaluates TrackNet only at the 50 timestamps selected for 6.25 FPS analysis. It processed those 50 model predictions in 75.054 seconds (**0.67 predictions/second**). This reduced model calls by 75% and the measured TrackNet pre-pass time by **5.19×** on the same clip. The updated run used channels-last memory layout and a four-thread CPU cap. CUDA mixed precision was off because the runner had no GPU.
 
-The TrackNet run returned a candidate on all 50 selected analysis frames (100% output availability). This is not an accuracy measure: the labeled evaluation still reports 74.2% precision, 74.2% recall, and 8 false positives.
+The TrackNet run returned a candidate on all 50 selected analysis frames (100% output availability, the same concept as the app's `ball_observation_availability` summary field). This is not an accuracy measure: the labeled evaluation still reports 74.2% precision, 74.2% recall, and 8 false positives.
 
 At 0.67 predictions/second, the CPU run remains about 9.3× slower than the selected 6.25 FPS observation cadence. It is not real-time. This measurement is specific to the GitHub-hosted CPU runner and one short clip; local GPU throughput has not been measured.
 
