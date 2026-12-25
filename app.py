@@ -37,6 +37,7 @@ from rallyiq.storage import (
 from rallyiq.player_feedback_model import (
     delete_private_feedback_model,
     load_private_feedback_model,
+    personal_model_path,
     predict_private_self_track_coach_ratings,
     train_private_feedback_model,
 )
@@ -254,6 +255,15 @@ def render_account_sidebar():
                 mime="application/json",
                 key=f"export_account_{user_id}",
             )
+            private_model_file = personal_model_path(user_id)
+            if private_model_file.exists():
+                st.download_button(
+                    "Download my private coach-rating model",
+                    private_model_file.read_bytes(),
+                    file_name="rallyiq_private_coach_rating_model.joblib",
+                    mime="application/octet-stream",
+                    key=f"download_private_model_{user_id}",
+                )
             with st.expander("Delete account and saved data"):
                 st.warning("This permanently deletes your account, saved match summaries, player-track selections, and review labels. It does not delete any separate temporary video upload.")
                 confirm_delete = st.checkbox("I understand this cannot be undone", key=f"confirm_delete_{user_id}")
