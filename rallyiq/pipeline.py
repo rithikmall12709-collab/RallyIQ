@@ -100,6 +100,7 @@ def run_analysis(
     court_detection=None,
     pose_enabled: bool = False,
     pose_weights: str = "yolo11n-pose.pt",
+    capture_quality: dict | None = None,
 ):
     video_path = Path(video_path)
     output_dir = Path(output_dir)
@@ -285,6 +286,7 @@ def run_analysis(
     summary = {
         "match_id": match_id,
         "source_video": video_path.name,
+        "capture_quality": capture_quality or {},
         "source_fps": round(float(source_fps), 3),
         "analysis_fps": float(sample_fps),
         "source_frames": int(total_frames),
