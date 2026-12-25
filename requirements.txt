@@ -9,3 +9,4 @@ scikit-learn>=1.5,<2.0
 joblib>=1.4,<2.0
 huggingface_hub>=0.24,<2.0
 mmengine>=0.10.7,<1.0
+streamlit-drawable-canvas>=0.10,<0.14

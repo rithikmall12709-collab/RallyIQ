@@ -15,7 +15,14 @@ import streamlit as st
 from scipy.stats import spearmanr
 
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
-from rallyiq.court_detection import detect_court_in_video
+from rallyiq.court_detection import detect_court_in_frame, detect_court_in_video
+from rallyiq.court_editor import (
+    COURT_CORNER_COLORS,
+    COURT_CORNER_NAMES,
+    build_court_editor_drawing,
+    extract_court_editor_points,
+)
+from streamlit_drawable_canvas import st_canvas
 from rallyiq.pipeline import run_analysis
 from rallyiq.video_quality import assess_video_quality
 from rallyiq.tempfiles import cleanup_stale_temp_files
@@ -91,7 +98,7 @@ st.markdown(
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_VIDEO_SECONDS = 45
-ANALYSIS_SCHEMA_VERSION = "2026-12-25.3"
+ANALYSIS_SCHEMA_VERSION = "2026-12-25.4"
 
 
 def model_file_fingerprint(path: str | Path) -> dict | None:
@@ -442,7 +449,7 @@ else:
         st.stop()
     preview_second = st.slider(
         "Choose a frame for court calibration (seconds)",
-        0.0, max(0.0, duration_from_metadata), 0.0, 0.5
+        0.0, max(0.0, duration_from_metadata), 0.0, 0.1
     )
     cap.set(cv2.CAP_PROP_POS_MSEC, preview_second * 1000)
     ok, preview_frame = cap.read()
@@ -521,32 +528,129 @@ default_points = [
     (int(width * 0.28), int(height * 0.18)),
 ]
 if court_detection is not None:
-    points = [(float(x), float(y)) for x, y in court_detection.points]
+    auto_points = [(float(x), float(y)) for x, y in court_detection.points]
     score_label = "model keypoint score (uncalibrated)" if court_detection.method.startswith("ResNet-18") else "line-evidence score (uncalibrated)"
-    confidence_label = "strong registration evidence" if court_detection.confidence >= 0.58 else "moderate registration evidence" if court_detection.confidence >= 0.38 else "weak registration evidence"
     if court_detection.confidence >= 0.58:
         st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} {score_label}")
     elif court_detection.confidence >= 0.38:
         st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} {score_label}")
     else:
-        st.warning(f"Weak registration evidence · {court_detection.confidence:.0%} {score_label}. Correct and confirm the boundaries below.")
+        st.warning(f"Weak registration evidence · {court_detection.confidence:.0%} {score_label}. Drag the handles to the true singles-court corners.")
     st.caption(f"Method: {court_detection.method} · {court_detection.diagnostics.get('frames_with_detection', 0)} frames contributed detections")
 else:
-    points = [(float(x), float(y)) for x, y in default_points]
-    st.warning("Automatic court detection did not find a reliable quadrilateral. RallyIQ has supplied an initial estimate; correct it below.")
+    auto_points = [(float(x), float(y)) for x, y in default_points]
+    st.warning("Automatic court detection did not find a reliable quadrilateral. Place all four handles manually.")
 
-with st.expander("Correct court boundaries (adjust the outline if it misses a line)", expanded=(court_detection is None or court_detection.confidence < 0.38)):
-    st.write("Point order: near-left, near-right, far-right, far-left. Corrections are only needed when the automatic outline misses a line.")
-    point_names = ["Near-left", "Near-right", "Far-right", "Far-left"]
-    corrected = []
-    for index, (name, default) in enumerate(zip(point_names, points)):
-        col1, col2 = st.columns(2)
-        x = col1.number_input(f"{name} X", min_value=0, max_value=max(1, width - 1), value=max(0, min(width - 1, int(default[0]))), key=f"x_{session_key}_{index}")
-        y = col2.number_input(f"{name} Y", min_value=0, max_value=max(1, height - 1), value=max(0, min(height - 1, int(default[1]))), key=f"y_{session_key}_{index}")
-        corrected.append((float(x), float(y)))
-    points = corrected
+# Store a separate calibration for each selected preview frame. Moving the
+# preview slider starts from the video-level automatic estimate again.
+preview_token = int(round(preview_second * 10))
+court_points_key = f"rallyiq_court_points_{session_key}_{preview_token}"
+court_editor_revision_key = f"rallyiq_court_editor_revision_{session_key}_{preview_token}"
+if court_editor_revision_key not in st.session_state:
+    st.session_state[court_editor_revision_key] = 0
+if court_points_key not in st.session_state:
+    st.session_state[court_points_key] = [[float(x), float(y)] for x, y in auto_points]
+
+button_col1, button_col2 = st.columns(2)
+with button_col1:
+    if st.button("Reset handles to automatic estimate", key=f"court_reset_{session_key}_{preview_token}", width="stretch"):
+        st.session_state[court_points_key] = [[float(x), float(y)] for x, y in auto_points]
+        st.session_state[court_editor_revision_key] += 1
+        st.rerun()
+with button_col2:
+    if st.button("Re-detect on this frame", key=f"court_redetect_{session_key}_{preview_token}", width="stretch"):
+        with st.spinner("Rechecking court-line geometry on the selected frame..."):
+            frame_detection = detect_court_in_frame(preview_frame)
+        if frame_detection is None:
+            st.warning("No usable court quadrilateral was found on this frame. Keep the current handles or choose a clearer frame.")
+        else:
+            st.session_state[court_detection_key] = frame_detection
+            st.session_state[court_points_key] = [[float(x), float(y)] for x, y in frame_detection.points]
+            st.session_state[court_editor_revision_key] += 1
+            st.rerun()
+
+points = [(float(x), float(y)) for x, y in st.session_state[court_points_key]]
+st.subheader("2. Calibrate the singles court")
+st.write(
+    "Drag the four colored handles onto the **four singles-court baseline/sideline intersections**. "
+    "Do not use the doubles-alley corners. Select the canvas toolbar's edit toggle first, then drag a handle."
+)
+st.caption(
+    "Corner order: 1 near-left baseline, 2 near-right baseline, "
+    "3 far-right baseline, 4 far-left baseline. The green court overlay refreshes after you release a handle."
+)
+legend_cols = st.columns(4)
+for index, (column, name, color) in enumerate(zip(legend_cols, COURT_CORNER_NAMES, COURT_CORNER_COLORS), start=1):
+    column.markdown(
+        f'<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:{color};margin-right:6px;"></span>'
+        f'<span style="font-weight:650;">{index}. {name}</span>',
+        unsafe_allow_html=True,
+    )
+
+# Keep the interaction canvas at the source aspect ratio, but cap its size so
+# it remains usable in a browser. Coordinates are converted back to the
+# original decoded frame dimensions before constructing the homography.
+editor_scale = min(1.0, 1280.0 / max(width, height))
+editor_width = max(1, int(round(width * editor_scale)))
+editor_height = max(1, int(round(height * editor_scale)))
+marked_editor_frame = draw_court_markings(preview_frame, points)
+if (editor_width, editor_height) != (width, height):
+    marked_editor_frame = cv2.resize(
+        marked_editor_frame, (editor_width, editor_height), interpolation=cv2.INTER_AREA
+    )
+encoded_ok, encoded_editor_frame = cv2.imencode(
+    ".jpg", marked_editor_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90]
+)
+if not encoded_ok:
+    st.error("Could not prepare the court-calibration image.")
+    st.stop()
+
+editor_drawing = build_court_editor_drawing(
+    points,
+    image_width=width,
+    image_height=height,
+    canvas_width=editor_width,
+    canvas_height=editor_height,
+)
+canvas_result = st_canvas(
+    background_image=encoded_editor_frame.tobytes(),
+    width=editor_width,
+    height=editor_height,
+    drawing_mode="point",
+    point_display_radius=5,
+    stroke_width=2,
+    stroke_color="#FFFFFF",
+    fill_color="#FFFFFF",
+    update_streamlit=True,
+    initial_drawing=editor_drawing,
+    key=f"court_drag_editor_{session_key}_{preview_token}_{st.session_state[court_editor_revision_key]}",
+    max_display_height=780,
+)
+dragged_points = extract_court_editor_points(
+    canvas_result.json_data,
+    image_width=width,
+    image_height=height,
+    canvas_width=editor_width,
+    canvas_height=editor_height,
+)
+if dragged_points is None:
+    object_count = len((canvas_result.json_data or {}).get("objects", []))
+    circle_count = sum(
+        str(obj.get("type", "")).lower() == "circle"
+        for obj in (canvas_result.json_data or {}).get("objects", [])
+    )
+    if object_count and circle_count < 4:
+        st.warning("One or more corner handles are missing. Use **Reset handles to automatic estimate** to restore all four.")
+else:
+    dragged_list = [[float(x), float(y)] for x, y in dragged_points]
+    if not np.allclose(np.asarray(dragged_list), np.asarray(points), atol=0.25):
+        st.session_state[court_points_key] = dragged_list
+        st.rerun()
+    points = [(float(x), float(y)) for x, y in dragged_points]
 
 try:
+    if any(not (0.0 <= x < width and 0.0 <= y < height) for x, y in points):
+        raise ValueError("All four court corners must lie inside the video frame.")
     mapper = CourtMapper(points)
     geometry_valid = True
     calibration_ok = True
@@ -555,18 +659,14 @@ except Exception as exc:
     calibration_ok = False
     st.error(f"Court geometry is invalid: {exc}")
 
-marked = draw_court_markings(preview_frame, points) if geometry_valid else preview_frame.copy()
 if geometry_valid:
-    for point_index, (px, py) in enumerate(points, start=1):
-        cv2.circle(marked, (int(px), int(py)), 7, (0, 180, 255), -1)
-        cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
+    st.success("Court geometry is valid. Check that the green outline sits directly on the singles sidelines and baselines.")
 else:
-    st.caption("The court overlay is hidden until the four corner points form valid geometry.")
-st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Court preview — green is the inferred singles-court boundary", width="stretch")
+    st.caption("Analysis stays locked until the four points form a valid, in-frame court quadrilateral.")
+
 st.warning(
-    "Court registration is an estimate, and its evidence score is not a calibrated probability. "
-    "Check that the green outline follows the singles sidelines and baselines before proceeding."
+    "Automatic registration is only an initial estimate; its evidence score is not a calibrated probability. "
+    "Manual handle placement is the final source of court geometry."
 )
 court_verification_signature = hashlib.sha256(
     json.dumps(
@@ -578,7 +678,7 @@ manual_verified = st.checkbox(
     "I have visually verified the four green court boundaries",
     value=False,
     key=f"court_verified_{session_key}_{court_verification_signature}",
-    help="This confirmation is required for automatic and manual calibration until the court model has been validated on official keypoint ground truth.",
+    help="Confirm only when the outline follows the singles sidelines and baselines. Changing a handle resets this confirmation.",
 )
 calibration_ok = calibration_ok and manual_verified
 REPOSITORY_ROOT = Path(__file__).resolve().parent
