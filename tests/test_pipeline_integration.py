@@ -88,6 +88,9 @@ class PipelineIntegrationTests(unittest.TestCase):
 
             self.assertEqual(result["summary"]["analyzed_frames"], 20)
             self.assertGreater(result["summary"]["ball_detection_rate"], 0.0)
+            self.assertFalse(result["summary"]["tracknet_inference"]["enabled"])
+            self.assertEqual(result["summary"]["tracknet_inference"]["source_frames_processed"], 0)
+            self.assertIsNone(result["summary"]["tracknet_inference"]["throughput_fps"])
             self.assertLess(result["summary"]["ball_detection_rate"], 1.0)
             self.assertGreater(result["summary"]["players_tracked"], 0)
             self.assertGreater(result["summary"]["candidate_shot_events"], 0)
