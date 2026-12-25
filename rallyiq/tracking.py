@@ -6,6 +6,21 @@ import math
 from .detection import BoxDetection
 
 
+def max_update_gap_for_seconds(
+    sample_fps: float,
+    grace_seconds: float,
+    minimum_updates: int = 1,
+) -> int:
+    """Convert a wall-clock grace interval into tracker update steps."""
+    if not math.isfinite(sample_fps) or sample_fps <= 0:
+        raise ValueError("Sample FPS must be finite and positive.")
+    if not math.isfinite(grace_seconds) or grace_seconds <= 0:
+        raise ValueError("Grace interval must be finite and positive.")
+    if minimum_updates < 1:
+        raise ValueError("Minimum tracker updates must be at least one.")
+    return max(int(minimum_updates), int(round(sample_fps * grace_seconds)))
+
+
 class PlayerTracker:
     """Greedy distance-based tracking; IDs are local to one video."""
 
@@ -91,10 +106,10 @@ class PlayerTracker:
 class BallTracker:
     """Associate ball detections using a gap-aware constant-velocity prior.
 
-    Updates are expected once per decoded source frame. Missing observations are
-    retained as None so velocity is measured in pixels per source frame, not
-    per detection. Long gaps widen the gate conservatively and eventually reset
-    the trajectory prior rather than extrapolating indefinitely.
+    Each call advances the tracker's time base by one update step. Callers may
+    update at source-frame rate or at a selected analysis cadence; choose
+    max_prediction_gap in that same update-step time base. Missing observations
+    are retained as None, and stale constant-velocity priors are discarded.
     """
 
     def __init__(self, max_prediction_gap: int = 8) -> None:
