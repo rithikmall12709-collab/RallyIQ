@@ -266,10 +266,31 @@ for point_index, (px, py) in enumerate(points, start=1):
     cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
     cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
 st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Automatic court outline — green is the inferred singles-court boundary", width="stretch")
+TRACKNET_CHECKPOINT = Path("models/racketvision/balltrack_best.pth")
+tracknet_enabled = TRACKNET_CHECKPOINT.exists()
+if tracknet_enabled:
+    st.success("Tennis-specific ball model available · RacketVision TrackNetV3")
+else:
+    st.info("Using the general-purpose YOLO ball detector. You can add the public tennis-specific TrackNetV3 model (about 47 MB) below.")
+    if st.button("Download pretrained tennis ball model", key="download_tracknet"):
+        try:
+            from huggingface_hub import hf_hub_download
+            with st.spinner("Downloading the official RacketVision TrackNetV3 checkpoint..."):
+                cached = hf_hub_download(
+                    repo_id="linfeng302/RacketVision-Models",
+                    repo_type="model",
+                    filename="checkpoints/balltrack_best.pth",
+                )
+                TRACKNET_CHECKPOINT.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cached, TRACKNET_CHECKPOINT)
+            st.success("TrackNetV3 installed. RallyIQ will use it on the next analysis.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Could not download TrackNetV3: {exc}")
+
 st.subheader("2. Run analysis")
 c1, c2, c3 = st.columns(3)
 with c1:
-    tracknet_enabled = Path("models/racketvision/balltrack_best.pth").exists()
     sample_fps = st.select_slider("Tracking rate (frames per second)", options=[4.0, 8.0, 12.0, 15.0, 24.0, 30.0], value=24.0 if tracknet_enabled else 12.0)
 with c2:
     confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
