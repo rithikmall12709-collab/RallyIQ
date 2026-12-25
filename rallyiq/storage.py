@@ -250,6 +250,12 @@ def save_event_reviews(
             )
         )
     with _connection(db_path) as connection:
+        match_exists = connection.execute(
+            "SELECT 1 FROM matches WHERE user_id=? AND match_key=?",
+            (user_id, match_key),
+        ).fetchone()
+        if match_exists is None:
+            raise ValueError("Review labels can only be saved to a match in this account.")
         connection.executemany(
             """
             INSERT INTO event_reviews(
