@@ -60,43 +60,45 @@ ul{color:var(--muted);padding-left:20px}li{margin:8px 0}.foot{display:flex;justi
 <div class="visual-caption"><span>Illustrative tactical reconstruction</span><span>Concept visualization · not match output</span></div>
 </div>
 </div>
+<div class="eyebrow" style="margin-bottom:10px">Benchmark snapshot · TrackNetV3 · 31 labeled frames</div>
 <div class="metrics" id="benchmark">
-<div class="metric"><strong>66.7%</strong><span>Ball detection precision</span></div>
-<div class="metric"><strong>21.1%</strong><span>Ball detection recall</span></div>
-<div class="metric"><strong>0.32</strong><span>Ball detection F1</span></div>
-<div class="metric"><strong>8.89 px</strong><span>Mean error on matched balls</span></div>
+<div class="metric"><strong>74.2%</strong><span>Precision · TrackNetV3</span></div>
+<div class="metric"><strong>74.2%</strong><span>Recall · TrackNetV3</span></div>
+<div class="metric"><strong>0.742</strong><span>F1 · TrackNetV3</span></div>
+<div class="metric"><strong>7.66 px</strong><span>Median localization error</span></div>
 </div>
+<p class="section-intro">Same 8-second public tennis segment and 30-pixel matching tolerance. TrackNetV3 is compared with the YOLO fallback (F1 0.342); this is a small-sample diagnostic, not a cross-camera accuracy claim. <a href="https://github.com/rithikmall12709-collab/RallyIQ/blob/main/BENCHMARK_RESULTS.md">Full metrics and limitations ↗</a></p>
 <section id="system">
-<div class="eyebrow">Engineering validation</div><h2>9 automated tests passing</h2><p class="section-intro">Python 3.12 CI verifies the Streamlit app starts, the synthetic video pipeline exports structured results, ball metrics calculate correctly, and court mapping/player tracking invariants hold. <a href="https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51537880636">View latest passing CI run ↗</a></p><div class="eyebrow">How it works</div><h2>From video to a reviewable point model</h2>
+<div class="eyebrow">Engineering validation</div><h2>Measured, tested, and explicit about limits</h2><p class="section-intro">Python 3.12 CI runs startup, synthetic end-to-end video, court-geometry, tracking, event, and model-evaluation tests. <a href="https://github.com/rithikmall12709-collab/RallyIQ/actions">Inspect current CI runs ↗</a></p><div class="eyebrow">How it works</div><h2>From video to a reviewable point model</h2>
 <p class="section-intro">The pipeline samples footage, detects players and the ball, maps positions into a calibrated court plane, and extracts candidate contact events for human review.</p>
 <div class="arch">
-<div class="node">Match video<small>MP4 / MOV / AVI</small></div><div class="node">Object detection<small>YOLO11n</small></div><div class="node">Court tracking<small>OpenCV · homography</small></div><div class="node">Shot candidates<small>Temporal heuristics</small></div>
+<div class="node">Match video<small>MP4 / MOV / AVI</small></div><div class="node">Court registration<small>OpenCV · optional keypoint model</small></div><div class="node">Player tracking<small>YOLO11n · temporal association</small></div><div class="node">Ball localization<small>TrackNetV3 · YOLO fallback</small></div>
 </div>
 <div class="arch" style="margin-top:10px">
-<div class="node">Tactical features<small>Open space · depth · margin</small></div><div class="node">Explainable score<small>Heuristic baseline</small></div><div class="node">Coach review<small>Human 1–5 labels</small></div><div class="node">Evaluation<small>CSV · JSON · benchmark</small></div>
+<div class="node">Trajectory analysis<small>Image-space kinematics</small></div><div class="node">Event proposals<small>Contact / path-change candidates</small></div><div class="node">Coach review<small>Human-verified labels</small></div><div class="node">Evaluation<small>CSV · JSON · held-out tests</small></div>
 </div>
 </section>
 <section>
 <div class="eyebrow">Core capabilities</div><h2>Built for tennis, not generic video summaries</h2>
 <div class="grid">
 <div class="card"><h3>Player positioning</h3><p>Restricts person detections to the calibrated singles-court region and tracks two on-court players over time.</p></div>
-<div class="card"><h3>Ball trajectory</h3><p>Associates general-purpose sports-ball detections into a candidate trajectory and exports missing samples explicitly.</p></div>
+<div class="card"><h3>Ball trajectory</h3><p>Uses the public pretrained TrackNetV3 checkpoint when installed, with a general-purpose YOLO fallback and explicit missing observations.</p></div>
 <div class="card"><h3>Court reconstruction</h3><p>Uses four manually selected singles-court corners to transform image coordinates into approximate court coordinates.</p></div>
 <div class="card"><h3>Shot-event candidates</h3><p>Finds proximity windows between a tracked ball and player positions. Events require manual verification.</p></div>
 <div class="card"><h3>Tactical baseline</h3><p>Combines open-space, shot-depth, and court-margin proxies into an explainable baseline score.</p></div>
-<div class="card"><h3>Coach feedback loop</h3><p>Exports coach-rating templates so the heuristic can be compared with expert assessments and later used for supervised learning.</p></div>
+<div class="card"><h3>Coach feedback loop</h3><p>Stores private, match-scoped human labels and can train a player-specific coach-rating model only when held-out evaluation beats a simple baseline.</p></div>
 </div>
 </section>
 <section>
-<div class="eyebrow">Initial experiment</div><h2>Real footage benchmark, with the misses included</h2>
-<p class="section-intro">The first benchmark used a public RacketVision tennis sample and compared the detected ball coordinates to its provided frame annotations.</p>
-<div class="notice"><strong>Interpretation:</strong> recall is currently low. The generic COCO sports-ball class misses most labeled tennis-ball appearances. Precision and recall are measured only on sampled frames with aligned annotations; localization error is calculated only for detections within the 30-pixel matching tolerance.</div>
+<div class="eyebrow">Real-footage experiment</div><h2>A better ball detector, with the limitations preserved</h2>
+<p class="section-intro">The latest published comparison runs YOLO and the official pretrained RacketVision TrackNetV3 checkpoint on the same public tennis segment and aligns predictions to frame-level ball annotations.</p>
+<div class="notice"><strong>Interpretation:</strong> TrackNetV3 reached 0.7419 F1 on this sample versus 0.3415 for YOLO. That is a useful direction, not proof of generalization: only 31 labeled frames from one 8-second segment were evaluated, and the threshold was 30 pixels.</div>
 <ul>
 <li>Public sample: RacketVision, <code>match100_000.mp4</code>.</li>
-<li>CPU inference at 6.25 sampled frames per second.</li>
-<li>Initial baseline before court-aware player filtering: 8 true positives, 4 false positives, 30 false negatives.</li>
-<li>Court-aware player filtering reduced 836 raw person detections to 105 on-court candidates and yielded two player track IDs in the sample.</li>
-<li>21.1% ball recall means the next research priority remains a tennis-specific ball detector and temporal tracking model.</li>
+<li>TrackNetV3 precision 0.7419, recall 0.7419, and median matched localization error 7.662 px.</li>
+<li>The initial CPU TrackNet throughput baseline was 0.51 source frames per second; it is not real-time and needs further profiling/optimization.</li>
+<li>Automatic court registration remains assistive: the current geometry diagnostic had a large mismatch against a manually estimated reference quadrilateral.</li>
+<li>No RallyIQ-specific TrackNet fine-tuning, validated mph estimate, spin RPM model, or tactical-quality model is claimed.</li>
 </ul>
 <p><a href="https://github.com/rithikmall12709-collab/RallyIQ/actions">Inspect benchmark runs and artifacts ↗</a></p>
 </section>
@@ -104,14 +106,14 @@ ul{color:var(--muted);padding-left:20px}li{margin:8px 0}.foot{display:flex;justi
 <div class="eyebrow">Research integrity</div><h2>What it does not claim yet</h2>
 <p class="section-intro">RallyIQ is an engineering research prototype, not a production coaching tool or automated officiating system.</p>
 <ul>
-<li>Ball localization is inconsistent; the current detector is not trained specifically for tennis.</li>
+<li>TrackNetV3 is an upstream pretrained tennis model, not yet fine-tuned or validated broadly for RallyIQ camera views.</li>
 <li>Shot types and contact timestamps are candidate estimates, not confirmed labels.</li>
 <li>The tactical score is a heuristic proxy, not a validated measure of decision quality.</li>
 <li>Player identity can fragment when detections are missed or occluded.</li>
 <li>One short benchmark clip is not enough to claim generalization across cameras, courts, or players.</li>
 </ul>
 </section>
-<div class="foot"><span>RallyIQ · Research MVP · December 2026</span><span><a href="https://github.com/rithikmall12709-collab/RallyIQ">GitHub repository ↗</a></span></div>
+<div class="foot"><span>RallyIQ · Research prototype · December 2026</span><span><a href="https://github.com/rithikmall12709-collab/RallyIQ">GitHub repository ↗</a></span></div>
 </main>
 </div>
 </body>
