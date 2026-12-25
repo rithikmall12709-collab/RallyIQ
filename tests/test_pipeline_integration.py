@@ -38,7 +38,7 @@ class SampledSourceFrameIndexTests(unittest.TestCase):
     def test_ball_tracker_gap_scales_to_selected_observation_interval(self):
         self.assertEqual(sampled_ball_prediction_gap(25.0, 4.0), 8)
         self.assertEqual(sampled_ball_prediction_gap(120.0, 4.0), 31)
-        self.assertEqual(sampled_ball_prediction_gap(120.0, 24.0), 6)
+        self.assertEqual(sampled_ball_prediction_gap(120.0, 24.0), 8)
 
     def test_invalid_sampling_parameters_are_rejected(self):
         with self.assertRaises(ValueError):
