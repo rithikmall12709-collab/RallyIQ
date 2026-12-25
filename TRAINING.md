@@ -66,6 +66,14 @@ The script builds continuous visible-ball segments, interpolates only gaps of up
 
 The app automatically uses this checkpoint when present and draws a dashed short-horizon image-coordinate forecast. This is a learned visual extrapolation from the dataset, not a 3-D flight simulator, radar speed estimate, or guarantee of the ball's final landing point. Compare it with the untouched official test split before making generalization claims. No trained RallyIQ-specific trajectory checkpoint is bundled or claimed in this repository.
 
+After model selection, evaluate once on the untouched official test split:
+
+```powershell
+python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision --checkpoint models/trajectory/ball_lstm_best.pt
+```
+
+This reports test ADE/FDE on a 1920×1080 reference canvas. Do not use the test result to tune hyperparameters; keep the checkpoint, dataset revision, and metric output together for reproducibility.
+
 ## Court detection
 
 Without a trained checkpoint, automatic court registration uses multi-frame OpenCV line-family geometry. When `models/court_keypoints/court_keypoints_best.pt` exists, the learned 14-landmark detector is attempted first and the geometry detector remains the fallback. Both approaches can fail on camera pans, extreme oblique views, indoor glare, ads, partial courts, doubles-only views, and heavy occlusion. When registration evidence is weak, inspect and correct the boundaries manually.
