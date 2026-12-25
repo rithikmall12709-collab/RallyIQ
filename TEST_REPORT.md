@@ -4,9 +4,9 @@
 
 ## Automated tests
 
-- Latest current-head dual-version matrix: **115 tests passed on Python 3.12 and 115 tests passed on Python 3.14** in [run 51747315368](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51747315368).
+- Latest current-head dual-version matrix: **121 tests passed on Python 3.12 and 121 tests passed on Python 3.14** in [run 51748191322](https://github.com/rithikmall12709-collab/RallyIQ/actions/runs/51748191322).
 - Both matrix jobs passed Python module compilation, the Streamlit `AppTest` startup smoke test, and the synthetic end-to-end MP4 pipeline test.
-- Regression coverage includes court geometry and calibration validation, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, timestamp-aware sparse ball kinematics, event timing including separate contacts by different players, LSTM training-FPS gating, safe weights-only model loading, account isolation, private-data export/deletion, cadence-aware bounded tracking history, metadata-free video sampling/background estimation, and stale-temp-file cleanup.
+- Regression coverage includes court geometry and calibration validation, high-resolution court coordinate rescaling, missing/invalid FPS handling, selected-frame TrackNet inference and source-frame indexing, metadata-free YOLO source-frame accounting and progress, timestamp-aware sparse ball kinematics, event-window segmentation for same and different players, LSTM training-FPS gating and measured forecast horizon, safe weights-only model loading, account isolation, private-data export/deletion, cadence-aware bounded tracking history, reduced-memory capture-quality sampling, metadata-free video sampling/background estimation, and stale-temp-file cleanup.
 
 
 ## Public-footage benchmark
