@@ -31,7 +31,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 ## Player accounts and private personalization
 
-Accounts are optional; guest users can still analyze videos. A signed-in account can save structured match summaries and human-reviewed event labels. It can also select which detected track represents the account holder in a match. Only those selected tracks contribute to that account's movement history and private trend comparisons.
+Accounts are optional; guest users can still analyze videos. A signed-in account can save structured match summaries and human-reviewed event labels. It can also select which detected track represents the account holder in a match. Only those selected tracks contribute to that account's movement history and private trend comparisons. The sidebar provides JSON export of account-owned structured data and a confirmed account-deletion control; neither stores nor exports original video files.
 
 The shared vision checkpoints are not retrained from uploads or feedback. Human labels are saved per account and can be deliberately exported for a future, reviewed training dataset. This release does not yet fine-tune a separate neural model for each player; personalization currently means player-specific history and baselines.
 
