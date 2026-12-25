@@ -68,6 +68,28 @@ class RallyIQCoreTests(unittest.TestCase):
         self.assertFalse(bool(events.iloc[0]["projection_is_landing_point"]))
         self.assertTrue(pd.isna(events.iloc[0]["baseline_score"]))
 
+    def test_same_player_candidates_do_not_extend_merge_window_indefinitely(self):
+        court = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
+        player = {
+            "bbox": (450, 700, 550, 870),
+            "center": (500, 785),
+            "foot": (500, 870),
+        }
+        players = {1: player}
+        frames = [
+            {"timestamp_s": 0.0, "players": players, "ball": (650, 785), "width": 1000, "height": 1000},
+            {"timestamp_s": 0.5, "players": players, "ball": (590, 785), "width": 1000, "height": 1000},
+            {"timestamp_s": 1.0, "players": players, "ball": (505, 785), "width": 1000, "height": 1000},
+            {"timestamp_s": 1.4, "players": {}, "ball": (510, 780), "width": 1000, "height": 1000},
+            {"timestamp_s": 1.5, "players": {}, "ball": (520, 775), "width": 1000, "height": 1000},
+        ]
+
+        events = extract_shot_events(frames, court, 8.0, "same_player_hits")
+
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events["hitter_id"].tolist(), [1, 1])
+        self.assertEqual(events["timestamp_s"].tolist(), [0.5, 1.0])
+
     def test_shot_candidates_from_different_players_are_not_merged(self):
         court = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
         near_player = {

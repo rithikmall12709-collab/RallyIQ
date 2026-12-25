@@ -115,15 +115,20 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
     # Merge adjacent candidate frames into one likely contact; retain the frame
     # with the ball closest to the detected hitter's body center.
     merged = []
+    cluster_start_time = None
     for candidate in candidates:
         same_hitter = bool(merged) and candidate["hitter_id"] == merged[-1]["hitter_id"]
         within_contact_window = (
             bool(merged)
-            and candidate["timestamp_s"] - merged[-1]["timestamp_s"] <= 0.75
+            and cluster_start_time is not None
+            and candidate["timestamp_s"] - cluster_start_time <= 0.75
         )
         if not merged or not same_hitter or not within_contact_window:
             merged.append(candidate)
+            cluster_start_time = float(candidate["timestamp_s"])
         elif candidate["ratio"] < merged[-1]["ratio"]:
+            # Keep the earliest cluster timestamp as the window anchor, even
+            # when a later, closer detection becomes the representative frame.
             merged[-1] = candidate
 
     rows = []
