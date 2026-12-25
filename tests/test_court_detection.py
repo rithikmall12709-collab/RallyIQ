@@ -3,7 +3,7 @@ import unittest
 import cv2
 import numpy as np
 
-from rallyiq.court_detection import _baseline_geometry_metrics, _intersect, detect_court_in_frame
+from rallyiq.court_detection import _baseline_geometry_metrics, _intersect, _line_model, detect_court_in_frame
 from rallyiq.court_keypoints import court_quad_from_keypoints
 
 
@@ -106,6 +106,14 @@ class CourtDetectionTests(unittest.TestCase):
         metrics = _baseline_geometry_metrics(false_positive, 1280, 720)
         self.assertFalse(metrics["plausible"])
         self.assertFalse(metrics["inside_frame_margin"])
+
+
+    def test_line_model_is_independent_of_hough_segment_endpoint_order(self):
+        forward = _line_model([(100, 20, 100, 300), (102, 30, 102, 280)])
+        reversed_segments = _line_model([(100, 300, 100, 20), (102, 280, 102, 30)])
+        self.assertIsNotNone(forward)
+        self.assertIsNotNone(reversed_segments)
+        np.testing.assert_allclose(forward, reversed_segments, atol=1e-4)
 
 
 if __name__ == "__main__":
