@@ -7,6 +7,7 @@ positions in the same fixed camera image; it is not a 3-D physics simulation.
 from __future__ import annotations
 
 from pathlib import Path
+import math
 
 import numpy as np
 
@@ -18,11 +19,25 @@ def prepare_ball_history(
     history_length: int = 20,
     max_gap_frames: int = 2,
     minimum_observed: int = 18,
+    training_fps: float | None = None,
+    fps_tolerance: float = 0.10,
 ):
     """Return a normalized, gap-filled fixed-length history or None."""
     if width <= 0 or height <= 0 or len(frames) < history_length:
         return None
+    if not math.isfinite(fps_tolerance) or fps_tolerance < 0:
+        raise ValueError("FPS tolerance must be finite and non-negative.")
     selected = frames[-history_length:]
+    if training_fps is not None:
+        if not math.isfinite(training_fps) or training_fps <= 0:
+            raise ValueError("Trajectory training FPS must be finite and positive.")
+        times = np.asarray([float(frame.get("timestamp_s", np.nan)) for frame in selected], dtype=float)
+        if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+            return None
+        measured_fps = (len(times) - 1) / float(times[-1] - times[0])
+        relative_error = abs(measured_fps - training_fps) / training_fps
+        if relative_error > fps_tolerance:
+            return None
     points = np.full((history_length, 2), np.nan, dtype=np.float32)
     observed = np.zeros(history_length, dtype=bool)
     for index, frame in enumerate(selected):
@@ -73,6 +88,13 @@ class BallTrajectoryPredictor:
         metadata = package.get("metadata", {})
         self.history_length = int(metadata.get("history_length", 20))
         self.future_length = int(metadata.get("future_length", 5))
+        self.training_fps = metadata.get("training_fps")
+        if self.training_fps is None or not np.isfinite(float(self.training_fps)) or float(self.training_fps) <= 0:
+            raise ValueError(
+                "Trajectory checkpoint metadata must include a positive training_fps. "
+                "Retrain the checkpoint with scripts/train_trajectory_predictor.py."
+            )
+        self.training_fps = float(self.training_fps)
         hidden_size = int(metadata.get("hidden_size", 128))
         layers = int(metadata.get("num_layers", 2))
         dropout = float(metadata.get("dropout", 0.1))
@@ -112,6 +134,7 @@ class BallTrajectoryPredictor:
             width,
             height,
             history_length=self.history_length,
+            training_fps=self.training_fps,
         )
         if history is None:
             return None
@@ -131,6 +154,8 @@ class BallTrajectoryPredictor:
             "model": "RallyIQ ball-only LSTM",
             "history_length": self.history_length,
             "horizon_frames": self.future_length,
+            "horizon_seconds": round(self.future_length / self.training_fps, 3),
+            "training_fps": self.training_fps,
             "points": points,
             "coordinate_space": "normalized fixed-camera image plane",
             "interpretation": "learned short-horizon visual forecast; not a 3-D physics simulation",
