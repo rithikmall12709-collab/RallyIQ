@@ -15,6 +15,14 @@ import streamlit as st
 from scipy.stats import spearmanr
 
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
+from rallyiq.coach import (
+    DURATIONS as COACH_DURATIONS,
+    FOCUS_AREAS as COACH_FOCUS_AREAS,
+    LEVELS as COACH_LEVELS,
+    build_match_brief,
+    build_training_plan,
+    training_plan_markdown,
+)
 from rallyiq.court_detection import detect_court_in_frame, detect_court_in_video
 from rallyiq.court_editor import (
     COURT_CORNER_COLORS,
@@ -79,7 +87,13 @@ st.markdown(
     .rally-hero h1 { font-size:clamp(2.2rem,4.4vw,3.35rem); line-height:1.04; font-weight:850; letter-spacing:-.055em; color:#f1fff8; }
     .rally-eyebrow { color:#8be6b7; text-transform:uppercase; letter-spacing:.17em; font-size:.72rem; font-weight:820; }
     .rally-sub { color:#bdd4c9; font-size:1rem; margin-top:8px; max-width:760px; line-height:1.55; }
-    @media (max-width: 700px) { .block-container { padding-top:1rem; } .rally-hero { border-radius:16px; } div[data-testid="stTabs"] button { padding:.45rem .55rem; font-size:.82rem; } }
+    .rally-workflow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin: -8px 0 22px; }
+    .rally-workflow span { display:block; border:1px solid #25493d; border-radius:11px; padding:10px 12px; background:rgba(13,35,28,.7); color:#b7d2c5; font-size:.78rem; font-weight:720; letter-spacing:.02em; }
+    .rally-workflow b { color:#8be6b7; margin-right:7px; }
+    .coach-panel { border:1px solid #2b5847; background:linear-gradient(135deg,rgba(24,62,47,.78),rgba(9,27,22,.9)); border-radius:16px; padding:18px 20px; margin:8px 0 16px; }
+    .coach-eyebrow { color:#8be6b7; text-transform:uppercase; letter-spacing:.14em; font-size:.68rem; font-weight:800; }
+    .coach-panel p { color:#c2d9ce; margin:.35rem 0 0; }
+    @media (max-width: 700px) { .block-container { padding-top:1rem; } .rally-hero { border-radius:16px; } div[data-testid="stTabs"] button { padding:.45rem .55rem; font-size:.82rem; } .rally-workflow { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     </style>
     <div class="rally-hero">
       <div class="rally-eyebrow">Tennis performance intelligence</div>
@@ -841,7 +855,7 @@ if result and user_id:
             st.warning(f"Could not save this match to your account: {exc}")
 if result:
     st.divider()
-    st.subheader("3. Match analysis")
+    st.subheader("3. Match report")
     summary = result["summary"]
     metrics = st.columns(5)
     metrics[0].metric("Frames analyzed", f"{summary['analyzed_frames']:,}")
@@ -905,7 +919,7 @@ if result:
     if ball_availability < 0.35:
         st.warning("Ball candidates were unavailable in many analyzed frames. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
 
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot review", "Video replay", "Coach labels", "Coach Studio"])
     with tab1:
         show_density = st.checkbox("Show player-position density", value=True, help="Counts sampled player-foot positions on the calibrated court. It is a coverage visualization, not a player heat or effort measurement.")
         st.plotly_chart(court_figure(result["events"], result["tracks"], show_density=show_density), width="stretch")
@@ -1386,6 +1400,168 @@ if result:
                         st.info("At least three matched, valid coach ratings are needed to calculate a correlation.")
             except Exception as exc:
                 st.error(f"Could not read coach ratings: {exc}")
+
+
+    with tab7:
+        st.markdown(
+            '<div class="coach-panel"><div class="coach-eyebrow">RallyIQ Coach · Development studio</div><h3 style="margin:.3rem 0 0;color:#effaf5">Turn match review into your next practice</h3><p>Use the measured parts of this clip as context, choose a skill to develop, and build a progressive week of on-court work.</p></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            "Coach Studio is a rules-based training assistant in this prototype, not a generative AI or a replacement for an in-person coach. "
+            "It will not claim to diagnose strokes from sparse tracking."
+        )
+
+        player_tracks = result["tracks"]
+        player_rows = (
+            player_tracks[player_tracks["object_type"] == "player"]
+            if not player_tracks.empty and {"object_type", "track_id"}.issubset(player_tracks.columns)
+            else pd.DataFrame()
+        )
+        player_counts = (
+            player_rows.groupby(player_rows["track_id"].astype(str)).size().sort_values(ascending=False)
+            if not player_rows.empty else pd.Series(dtype=int)
+        )
+        player_options = player_counts.index.tolist()
+        if player_options:
+            saved_player = get_player_track_choice(user_id, match_key) if user_id else None
+            default_index = player_options.index(str(saved_player)) if saved_player is not None and str(saved_player) in player_options else 0
+            selected_coach_player = st.selectbox(
+                "Which player should Coach focus on?",
+                player_options,
+                index=default_index,
+                format_func=lambda value: f"Player {value.rsplit('_', 1)[-1]} · {int(player_counts.get(value, 0)):,} position samples",
+                key=f"coach_player_select_{session_key}",
+            )
+        else:
+            selected_coach_player = None
+            st.warning("No player tracks were available in this clip. Coach can still build a general practice plan, but player-specific movement context is unavailable.")
+
+        brief = build_match_brief(summary, player_tracks, selected_coach_player)
+        st.markdown("#### What this clip actually measured")
+        movement = brief["movement"]
+        ball_availability = brief["ball_observation_availability"]
+        overview = st.columns(5)
+        overview[0].metric("Player samples", f"{brief['player_position_samples']:,}")
+        duration_value = movement.get("tracked_duration_s")
+        overview[1].metric("Tracked duration", "—" if duration_value is None else f"{float(duration_value):.1f} s")
+        distance_value = movement.get("distance_m")
+        overview[2].metric("Estimated movement", "—" if distance_value is None else f"{float(distance_value):.1f} m")
+        coverage_value = movement.get("coverage_pct_of_singles_court")
+        overview[3].metric("Court coverage", "—" if coverage_value is None else f"{float(coverage_value):.1f}%")
+        overview[4].metric("Ball availability", "—" if ball_availability is None else f"{ball_availability:.0%}")
+
+        if movement:
+            st.write(
+                f"**{selected_coach_player} snapshot:** {movement.get('position_samples', 0):,} mapped positions across "
+                f"{float(movement.get('tracked_duration_s') or 0):.1f} seconds of valid movement segments. "
+                f"Approximate mapped path length: {float(movement.get('distance_m') or 0):.1f} m."
+            )
+            st.caption(
+                "Movement distance and court coverage are derived from sampled player-foot positions and your manual court calibration. "
+                "They are not GPS measurements, fitness tests, stroke assessments, or comparisons to a normative benchmark."
+            )
+        else:
+            st.info("Select a player with a sufficiently continuous track to unlock a descriptive movement snapshot.")
+        with st.expander("Evidence quality and important limitations", expanded=brief["is_low_evidence"]):
+            if brief["warnings"]:
+                for warning in brief["warnings"]:
+                    st.warning(warning)
+            else:
+                st.success("No major data-quality warning was raised for this clip. This still does not validate detector accuracy or shot classification.")
+            st.caption(
+                f"Analyzed frames: {brief['analyzed_frames']:,} · analysis cadence: "
+                f"{'—' if brief['analysis_fps'] is None else f'{brief['analysis_fps']:.1f} FPS'} · "
+                f"contact candidates: {brief['candidate_shot_events']} · trajectory-change candidates: {brief['trajectory_change_candidates']}."
+            )
+
+        st.divider()
+        st.markdown("#### Build your next practice week")
+        with st.form(f"coach_plan_form_{session_key}"):
+            form_col1, form_col2 = st.columns(2)
+            with form_col1:
+                coach_focus = st.selectbox("Primary training focus", COACH_FOCUS_AREAS, key=f"coach_focus_{session_key}")
+                coach_level = st.selectbox("Current playing level", COACH_LEVELS, index=1, key=f"coach_level_{session_key}")
+                coach_goal = st.text_input(
+                    "Your goal",
+                    placeholder="Example: make 7 of 10 second serves and recover for the next ball",
+                    max_chars=240,
+                    key=f"coach_goal_{session_key}",
+                )
+            with form_col2:
+                coach_frequency = st.select_slider("Court sessions per week", options=[2, 3, 4], value=3, key=f"coach_frequency_{session_key}")
+                coach_duration = st.selectbox("Minutes per session", COACH_DURATIONS, index=1, key=f"coach_duration_{session_key}")
+                st.caption("The plan progresses from controlled repetitions to variation and point-like pressure.")
+            generate_plan = st.form_submit_button("Build my practice plan", type="primary", width="stretch")
+
+        plan_key = f"rallyiq_coach_plan_{session_key}"
+        if generate_plan:
+            try:
+                st.session_state[plan_key] = build_training_plan(
+                    coach_focus,
+                    sessions_per_week=int(coach_frequency),
+                    session_minutes=int(coach_duration),
+                    experience_level=coach_level,
+                    athlete_goal=coach_goal,
+                )
+                st.session_state[f"{plan_key}_error"] = None
+            except Exception as exc:
+                st.session_state[f"{plan_key}_error"] = str(exc)
+        plan_error = st.session_state.get(f"{plan_key}_error")
+        if plan_error:
+            st.error(f"Could not build the practice plan: {plan_error}")
+        plan = st.session_state.get(plan_key)
+        if plan:
+            total_blocks = sum(1 + len(session["drills"]) for session in plan["sessions"])
+            done_blocks = 0
+            st.success(
+                f"{plan['sessions_per_week']} sessions · {plan['session_minutes']} minutes each · "
+                f"{plan['experience_level']} · Focus: {plan['focus']}"
+            )
+            if plan.get("athlete_goal"):
+                st.write(f"**Goal:** {plan['athlete_goal']}")
+            st.caption("Check off each block as you complete it. Completion marks stay in this browser session.")
+            for session in plan["sessions"]:
+                with st.container(border=True):
+                    st.markdown(f"**{session['title']}**")
+                    st.caption(session["emphasis"])
+                    warm = session["warmup"]
+                    if st.checkbox(f"{warm['name']} · {warm['minutes']} min", key=f"coach_done_{session_key}_{plan['focus']}_{session['number']}_warm"):
+                        done_blocks += 1
+                    st.caption(f"{warm['dose']}  \nCue: {warm['cue']}")
+                    for drill_index, drill in enumerate(session["drills"]):
+                        if st.checkbox(
+                            f"{drill['name']} · {drill['minutes']} min",
+                            key=f"coach_done_{session_key}_{plan['focus']}_{session['number']}_{drill_index}",
+                        ):
+                            done_blocks += 1
+                        st.write(drill["setup"])
+                        details_col1, details_col2 = st.columns(2)
+                        details_col1.caption(f"**Dose:** {drill['dose']}")
+                        details_col2.caption(f"**Intensity:** {drill['intensity']}")
+                        st.caption(f"**Coaching cue:** {drill['cue']}  \n**Track:** {drill['success']}")
+            st.progress(done_blocks / max(1, total_blocks), text=f"{done_blocks}/{total_blocks} practice blocks completed")
+            st.warning(plan["safety_note"])
+            st.download_button(
+                "Download this week's coaching plan",
+                training_plan_markdown(plan).encode("utf-8"),
+                file_name="rallyiq_weekly_practice_plan.md",
+                mime="text/markdown",
+                key=f"coach_plan_download_{session_key}",
+            )
+        else:
+            st.info("Choose a focus and build your first practice week. Your plan will be saved for this match for the current app session.")
+
+        st.divider()
+        st.markdown("#### Coach's review checklist")
+        st.write(
+            "Use these questions after each practice: Did I start balanced? Did I choose a target before contact? "
+            "Did I recover after the shot? Could I repeat the same quality when the feed became less predictable?"
+        )
+        st.caption(
+            "The strongest next version of RallyIQ Coach will compare repeated, manually reviewed clips over time. "
+            "One short video cannot establish your strengths, weaknesses, or long-term progress."
+        )
 
 
 st.divider()
