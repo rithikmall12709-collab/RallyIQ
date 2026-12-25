@@ -228,6 +228,7 @@ class TrackNetBallDetector:
         video_path: str | Path,
         median_bgr: np.ndarray,
         batch_size: int = 4,
+        progress_callback=None,
     ) -> list[tuple[float, float, float, float, float] | None]:
         """Infer all source frames in bounded batches while preserving frame order.
 
@@ -241,6 +242,7 @@ class TrackNetBallDetector:
             raise RuntimeError(f"Cannot open video for TrackNet inference: {video_path}")
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         if width <= 0 or height <= 0:
             cap.release()
             raise RuntimeError("Video dimensions are invalid for TrackNet inference.")
@@ -249,6 +251,7 @@ class TrackNetBallDetector:
         history: deque[np.ndarray] = deque(maxlen=self.sequence)
         pending: list[list[np.ndarray]] = []
         predictions = []
+        processed_frames = 0
         try:
             while True:
                 ok, frame = cap.read()
@@ -261,12 +264,18 @@ class TrackNetBallDetector:
                     predictions.extend(
                         self._predict_resized_batch(pending, median_resized, width, height)
                     )
+                    processed_frames += len(pending)
                     pending.clear()
+                    if progress_callback is not None and total_frames > 0:
+                        progress_callback(0.5 * processed_frames / total_frames, processed_frames)
 
             if pending:
                 predictions.extend(
                     self._predict_resized_batch(pending, median_resized, width, height)
                 )
+                processed_frames += len(pending)
+                if progress_callback is not None and total_frames > 0:
+                    progress_callback(0.5 * processed_frames / total_frames, processed_frames)
         finally:
             cap.release()
         return predictions
