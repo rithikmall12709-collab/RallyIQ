@@ -1,0 +1,22 @@
+{
+  "normalized": true,
+  "description": "Approximate manually estimated singles-court quadrilateral for the RacketVision sample camera; not official annotation ground truth.",
+  "corners": [
+    [
+      0.218,
+      0.787
+    ],
+    [
+      0.765,
+      0.787
+    ],
+    [
+      0.642,
+      0.292
+    ],
+    [
+      0.303,
+      0.292
+    ]
+  ]
+}
