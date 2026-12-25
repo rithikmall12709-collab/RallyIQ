@@ -200,6 +200,8 @@ def run_analysis(
                 source_fps=source_fps if tracknet_target_frames is None else None,
             )
             tracknet_inference_seconds = time.perf_counter() - tracknet_started
+            if total_frames <= 0:
+                total_frames = int(getattr(tracknet, "last_decoded_frame_count", 0))
         else:
             tracknet_predictions = []
         pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
