@@ -1,10 +1,12 @@
 import unittest
 
 import pandas as pd
+import numpy as np
+from unittest.mock import patch
 
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
-from rallyiq.decision_model import baseline_decision_score
-from rallyiq.events import extract_shot_events
+from rallyiq.decision_model import apply_decision_scores, baseline_decision_score
+from rallyiq.events import build_track_table, extract_shot_events
 from rallyiq.detection import BoxDetection
 from rallyiq.pipeline import _filter_singles_player_detections
 from rallyiq.tracking import BallTracker, PlayerTracker
@@ -93,6 +95,47 @@ class RallyIQCoreTests(unittest.TestCase):
         ], 500.0)
         self.assertAlmostEqual(selected[0], 90.0, places=5)
 
+    def test_unverified_airborne_event_cannot_receive_score_from_optional_model(self):
+        class MustNotPredict:
+            def predict(self, _matrix):
+                raise AssertionError("An ineligible event reached the trained model.")
+
+        events = pd.DataFrame([
+            {
+                "score_eligible": False,
+                "baseline_score": np.nan,
+                "open_space_score": np.nan,
+                "depth_score": np.nan,
+                "margin_score": np.nan,
+                "contact_distance_ratio": 0.4,
+                "hitter_x": 1.0, "hitter_y": 2.0,
+                "opponent_x": 2.0, "opponent_y": 8.0,
+            }
+        ])
+        fake_bundle = {"model": MustNotPredict(), "features": [
+            "open_space_score", "depth_score", "margin_score",
+            "contact_distance_ratio", "hitter_x", "hitter_y",
+            "opponent_x", "opponent_y",
+        ]}
+        with patch("rallyiq.decision_model.load_trained_model", return_value=fake_bundle):
+            scored = apply_decision_scores(events)
+        self.assertTrue(pd.isna(scored.iloc[0]["decision_score"]))
+        self.assertIn("no confirmed bounce", scored.iloc[0]["score_source"])
+
+    def test_airborne_ball_coordinates_are_never_floor_projected(self):
+        mapper = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
+        frames = [{
+            "timestamp_s": 0.0,
+            "ball": (500.0, 450.0),
+            "players": {1: {"foot": (500.0, 875.0)}},
+        }]
+        tracks = build_track_table(frames, mapper)
+        ball = tracks[tracks.object_type == "ball"].iloc[0]
+        player = tracks[tracks.object_type == "player"].iloc[0]
+        self.assertTrue(pd.isna(ball["court_x"]))
+        self.assertTrue(pd.isna(ball["court_y"]))
+        self.assertFalse(pd.isna(player["court_x"]))
+        self.assertFalse(pd.isna(player["court_y"]))
 
 if __name__ == "__main__":
     unittest.main()
