@@ -102,8 +102,11 @@ class CourtKeypointDetector:
         self.model = build_court_keypoint_model(pretrained=False)
         try:
             package = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
-        except TypeError:
-            package = torch.load(str(checkpoint), map_location="cpu")
+        except TypeError as exc:
+            raise RuntimeError(
+                "This PyTorch version does not support safe weights-only checkpoint loading. "
+                "Upgrade PyTorch before using the court-keypoint model."
+            ) from exc
         state = package.get("state_dict", package) if isinstance(package, dict) else package
         if not isinstance(state, dict):
             raise ValueError("Court-keypoint checkpoint does not contain a state dictionary.")
