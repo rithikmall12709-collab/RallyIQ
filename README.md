@@ -12,6 +12,15 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 - Source code: this GitHub repository.
 - Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
+## Current computer-vision capabilities
+
+- **Automatic court registration:** samples multiple frames, fits two court-line families, estimates singles-court boundaries, and reports confidence/diagnostics. Manual correction remains available when line evidence is weak. This first implementation is a geometry-based detector, not a trained court-keypoint network; baseline-camera views work best.
+- **Temporal ball model:** can load the official RacketVision TrackNetV3 checkpoint from `models/racketvision/balltrack_best.pth`. The model is optional; without it the app falls back to the general-purpose YOLO sports-ball class.
+- **Source-frame ball inference:** TrackNet processes consecutive source frames before the lower-rate player-analysis samples are selected.
+- **Trajectory review:** exports image-space ball velocity in pixels/second and direction, plus a court-plane projection map. These are not a 3-D flight reconstruction or radar-calibrated mph.
+- **Spin honesty gate:** the app reports why spin is unavailable rather than inventing RPM. High-speed capture and visible ball-seam motion are prerequisites; the validated spin estimator is not yet implemented.
+- **Aesthetic refresh:** dark court-inspired Match Lab interface, confidence/status indicators, and dedicated map, trajectory, event, replay, and coach-review tabs.
+
 ## System architecture
 
 ```mermaid
@@ -30,14 +39,14 @@ flowchart TD
 
 - **Video ingest:** MP4, MOV, AVI, MKV, and M4V.
 - **Player detection:** Ultralytics YOLO11n using the general-purpose COCO `person` class.
-- **Ball detection:** COCO `sports ball` class, with a simple velocity-guided association tracker.
+- **Ball detection:** optional TrackNetV3 temporal heatmap checkpoint trained for racket-sports footage; falls back to COCO `sports ball` when the checkpoint is not installed.
 - **Player tracking:** greedy distance-based association with clip-local IDs.
-- **Court calibration:** four manually selected singles-court corners map image coordinates to an 8.23 m × 23.77 m court plane.
+- **Court calibration:** automatic line-family detection with multi-frame consensus, confidence and manual correction; corners map image coordinates to an 8.23 m × 23.77 m court plane.
 - **Candidate shot events:** proximity windows are merged into probable contact events with estimated hitter and target.
 - **Tactical baseline:** explainable open-space, shot-depth, and court-margin heuristics produce a 0–100 baseline score.
 - **Coach feedback:** export candidate events for 1–5 coach ratings; compare the ratings with the baseline and observed point outcome labels.
 - **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
-- **Exports:** annotated sampled-frame MP4, event CSV, track CSV, and JSON summary.
+- **Exports:** annotated sampled-frame MP4, event CSV, track CSV (including image-space velocity/direction where available), and JSON summary.
 
 
 ## First public-footage benchmark (2026-12-24)
@@ -103,7 +112,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first real inference run downloads `yolo11n.pt` if it is not already cached. That requires internet access. The model weights are cached outside the repository and should not be committed.
+The first real inference run downloads `yolo11n.pt` if it is not already cached. That requires internet access. To install the official tennis-capable TrackNetV3 checkpoint, run `python -m pip install huggingface_hub` and `python scripts/download_tracknet.py`. The checkpoint is ignored by Git and remains in `models/` locally.
 
 ## Public demo safeguards
 
@@ -144,7 +153,7 @@ python -m unittest discover -s tests -v
 
 The suite contains unit tests for court mapping, heuristic score bounds, and event extraction, plus a deterministic pipeline smoke test. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
 
-For the real-footage evaluation recipe, sample download commands, and ground-truth ball annotations, see [`TEST_DATA.md`](TEST_DATA.md). The public RacketVision dataset is a useful next evaluation set. Report precision, recall, and pixel localization error only after matching RallyIQ samples to the ground-truth frame indices and coordinates.
+For the public RacketVision data, pretrained TrackNetV3 checkpoint, training recipe, licensing, and the limits on speed/spin measurements, see [`TRAINING.md`](TRAINING.md) and [`TEST_DATA.md`](TEST_DATA.md). The public RacketVision dataset is a useful next evaluation set. Report precision, recall, and pixel localization error only after matching RallyIQ samples to the ground-truth frame indices and coordinates.
 
 ## Coach-label collection
 
