@@ -1,0 +1,262 @@
+"""Automatic tennis-court registration from fixed-camera video.
+
+This is a geometry-first fallback detector, not a learned keypoint model. It
+uses court-line evidence across sampled frames and returns confidence so the
+caller can request manual correction rather than silently trusting a bad fit.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import math
+
+import cv2
+import numpy as np
+
+
+@dataclass
+class CourtDetection:
+    points: np.ndarray  # near-left, near-right, far-right, far-left
+    confidence: float
+    method: str
+    diagnostics: dict
+
+
+def _line_model(segments: list[tuple[int, int, int, int]]) -> tuple[float, float, float] | None:
+    if not segments:
+        return None
+    endpoints = np.asarray(
+        [[x1, y1] for x1, y1, x2, y2 in segments]
+        + [[x2, y2] for x1, y1, x2, y2 in segments],
+        dtype=np.float32,
+    )
+    vx, vy, x0, y0 = [float(v) for v in cv2.fitLine(endpoints, cv2.DIST_L2, 0, 0.01, 0.01).flatten()]
+    a, b = -vy, vx
+    norm = math.hypot(a, b)
+    if norm < 1e-8:
+        return None
+    a, b = a / norm, b / norm
+    return a, b, -(a * x0 + b * y0)
+
+
+def _intersect(first, second):
+    a1, b1, c1 = first
+    a2, b2, c2 = second
+    det = a1 * b2 - a2 * b1
+    if abs(det) < 1e-5:
+        return None
+    x = (b1 * c2 - b2 * c1) / det
+    y = (c1 * a2 - a1 * c2) / det
+    return np.asarray([x, y], dtype=np.float32)
+
+
+def _cluster_segments(lines: np.ndarray, width: int, height: int):
+    records = []
+    for row in lines.reshape(-1, 4):
+        x1, y1, x2, y2 = [int(v) for v in row]
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length < 0.075 * min(width, height):
+            continue
+        angle = math.atan2(y2 - y1, x2 - x1) % math.pi
+        records.append((angle, length, (x1, y1, x2, y2)))
+    if len(records) < 4:
+        return None
+
+    features = np.asarray(
+        [[math.cos(2 * item[0]), math.sin(2 * item[0])] for item in records],
+        dtype=np.float32,
+    )
+    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.001)
+    _compactness, labels, centers = cv2.kmeans(
+        features, 2, None, criteria, 5, cv2.KMEANS_PP_CENTERS
+    )
+    direction_a = math.atan2(float(centers[0, 1]), float(centers[0, 0])) / 2 % math.pi
+    direction_b = math.atan2(float(centers[1, 1]), float(centers[1, 0])) / 2 % math.pi
+    delta = abs(direction_a - direction_b)
+    delta = min(delta, math.pi - delta)
+    if math.degrees(delta) < 28:
+        return None
+
+    families = [[], []]
+    for item, label in zip(records, labels.flatten()):
+        families[int(label)].append(item[2])
+
+    # Group fragments lying on the same infinite line. The rho bin is wide
+    # enough to merge broken paint markings but narrow enough to keep service
+    # lines distinct from sidelines.
+    grouped = []
+    for family in families:
+        bins: dict[int, list[tuple[int, int, int, int]]] = {}
+        for segment in family:
+            x1, y1, x2, y2 = segment
+            vx, vy = x2 - x1, y2 - y1
+            norm = max(1.0, math.hypot(vx, vy))
+            nx, ny = -vy / norm, vx / norm
+            rho = (nx * (x1 + x2) + ny * (y1 + y2)) / 2
+            key = int(round(rho / max(8.0, 0.012 * min(width, height))))
+            bins.setdefault(key, []).append(segment)
+        groups = []
+        for segments in bins.values():
+            support = sum(math.hypot(s[2] - s[0], s[3] - s[1]) for s in segments)
+            model = _line_model(segments)
+            if model is not None:
+                groups.append({"segments": segments, "support": support, "line": model})
+        groups.sort(key=lambda x: x["support"], reverse=True)
+        grouped.append(groups)
+
+    return grouped
+
+
+def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
+    """Return an automatic singles-court quadrilateral when line evidence is adequate."""
+    if frame is None or frame.size == 0:
+        return None
+    original_h, original_w = frame.shape[:2]
+    scale = min(1.0, 1280.0 / max(original_w, original_h))
+    image = cv2.resize(frame, (int(original_w * scale), int(original_h * scale))) if scale < 1 else frame.copy()
+    height, width = image.shape[:2]
+
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    # White/light court paint; Canny is retained for worn lines and non-white
+    # painted courts. This mask is evidence, not a hard court-color assumption.
+    light_lines = cv2.inRange(hsv, np.asarray([0, 0, 150]), np.asarray([180, 115, 255]))
+    edges = cv2.Canny(gray, 45, 135)
+    evidence = cv2.bitwise_or(edges, light_lines)
+    evidence = cv2.morphologyEx(
+        evidence, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1
+    )
+    lines = cv2.HoughLinesP(
+        evidence, 1, np.pi / 180, threshold=max(45, int(min(width, height) * 0.07)),
+        minLineLength=max(55, int(min(width, height) * 0.12)),
+        maxLineGap=max(12, int(min(width, height) * 0.035)),
+    )
+    if lines is None:
+        return None
+    families = _cluster_segments(lines, width, height)
+    if families is None:
+        return None
+
+    # The sideline family generally contains four long tracks (doubles and
+    # singles sidelines). The baseline family has two outer baselines plus
+    # shorter service lines. Choose the two inner long sidelines when visible,
+    # and the outermost baselines.
+    families.sort(key=lambda group: len(group), reverse=True)
+    side_groups, base_groups = families[0], families[1]
+    if len(side_groups) < 2 or len(base_groups) < 2:
+        return None
+
+    def offset(group):
+        a, b, c = group["line"]
+        return -c
+
+    side_groups = sorted(side_groups, key=offset)
+    base_groups = sorted(base_groups, key=offset)
+    if len(side_groups) >= 4:
+        # Exclude the outer doubles alleys. For 5+ groups this also leaves out
+        # the short center-service line because it is generally less supported.
+        long_groups = [g for g in side_groups if g["support"] >= 0.42 * max(x["support"] for x in side_groups)]
+        if len(long_groups) >= 4:
+            side_groups = sorted(long_groups, key=offset)[1:3]
+        else:
+            side_groups = side_groups[1:-1][:2]
+    else:
+        side_groups = [side_groups[0], side_groups[-1]]
+
+    base_groups = [base_groups[0], base_groups[-1]]
+    lines_selected = [side_groups[0]["line"], side_groups[1]["line"], base_groups[0]["line"], base_groups[1]["line"]]
+    corners = [
+        _intersect(lines_selected[0], lines_selected[2]),
+        _intersect(lines_selected[1], lines_selected[2]),
+        _intersect(lines_selected[1], lines_selected[3]),
+        _intersect(lines_selected[0], lines_selected[3]),
+    ]
+    if any(point is None for point in corners):
+        return None
+    polygon = np.asarray(corners, dtype=np.float32)
+    if not cv2.isContourConvex(polygon.astype(np.int32).reshape(-1, 1, 2)):
+        return None
+    area_ratio = abs(cv2.contourArea(polygon)) / float(width * height)
+    if area_ratio < 0.045 or area_ratio > 0.93:
+        return None
+    if np.any(polygon[:, 0] < -0.15 * width) or np.any(polygon[:, 0] > 1.15 * width):
+        return None
+    if np.any(polygon[:, 1] < -0.15 * height) or np.any(polygon[:, 1] > 1.15 * height):
+        return None
+
+    # Reorder by vertical position. This assumes the camera is looking toward
+    # the far baseline; unsupported rotated/side-on views should be corrected.
+    by_y = np.argsort(polygon[:, 1])
+    far = polygon[by_y[:2]][np.argsort(polygon[by_y[:2], 0])]
+    near = polygon[by_y[2:]][np.argsort(polygon[by_y[2:], 0])]
+    outer = np.asarray([near[0], near[1], far[1], far[0]], dtype=np.float32)
+
+    # If the detected long boundaries are doubles sidelines, inset to singles
+    # width. If the model selected existing singles lines this may under-fit;
+    # caller sees the method/confidence and can edit.
+    inset = 0.0
+    if len(families[0]) >= 4:
+        inset = 0.125
+    singles = outer.copy()
+    if inset:
+        singles[0] = outer[0] * (1 - inset) + outer[1] * inset
+        singles[1] = outer[1] * (1 - inset) + outer[0] * inset
+        singles[2] = outer[2] * (1 - inset) + outer[3] * inset
+        singles[3] = outer[3] * (1 - inset) + outer[2] * inset
+
+    singles /= scale
+    support = sum(g["support"] for g in side_groups + base_groups)
+    evidence_score = min(1.0, support / (2.4 * (width + height)))
+    area_score = min(1.0, area_ratio / 0.28)
+    confidence = float(np.clip(0.18 + 0.48 * evidence_score + 0.24 * area_score, 0.0, 0.90))
+    return CourtDetection(
+        points=singles,
+        confidence=confidence,
+        method="OpenCV line-family geometry",
+        diagnostics={
+            "line_segments": int(len(lines)),
+            "line_families": [len(families[0]), len(families[1])],
+            "court_area_ratio": round(float(area_ratio), 4),
+            "doubles_to_singles_inset_applied": bool(inset),
+        },
+    )
+
+
+def detect_court_in_video(video_path: str | Path, max_frames: int = 9) -> CourtDetection | None:
+    """Sample a fixed-camera clip and select a temporally consistent court fit."""
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video for court detection: {video_path}")
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    if total <= 0:
+        cap.release()
+        return None
+    indices = np.linspace(0, max(0, total - 1), min(max_frames, total), dtype=int)
+    candidates = []
+    try:
+        for index in np.unique(indices):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            result = detect_court_in_frame(frame)
+            if result is not None:
+                candidates.append(result)
+    finally:
+        cap.release()
+    if not candidates:
+        return None
+
+    best = max(candidates, key=lambda item: item.confidence)
+    # Median across successful frames is more stable than relying on one frame.
+    aligned = [item.points for item in candidates if item.points.shape == (4, 2)]
+    if len(aligned) >= 3:
+        median_points = np.median(np.stack(aligned), axis=0).astype(np.float32)
+        spread = float(np.median(np.linalg.norm(np.stack(aligned) - median_points[None, :, :], axis=2)))
+        if spread < 0.06 * max(1, np.ptp(median_points[:, 0]), np.ptp(median_points[:, 1])):
+            best.points = median_points
+            best.confidence = min(0.95, best.confidence + 0.04)
+            best.diagnostics["temporal_frames_averaged"] = len(aligned)
+            best.diagnostics["median_corner_spread_px"] = round(spread, 2)
+    best.diagnostics["frames_with_detection"] = len(candidates)
+    return best
