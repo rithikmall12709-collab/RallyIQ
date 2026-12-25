@@ -156,25 +156,43 @@ class BallLSTM(nn.Module):
 def evaluate(model, loader, device):
     model.eval()
     losses, ade_values, fde_values = [], [], []
+    baseline_ade_values, baseline_fde_values = [], []
     with torch.inference_mode():
         for history, future in loader:
             history = history.to(device)
             future = future.to(device)
             prediction = model(history)
             loss = nn.functional.smooth_l1_loss(prediction, future)
-            # Report error on a 1920x1080 reference canvas.
+            # Constant-velocity extrapolation is the minimum useful reference.
+            last = history[:, -1:, :]
+            velocity = history[:, -1:, :] - history[:, -2:-1, :]
+            steps = torch.arange(1, future.shape[1] + 1, device=device, dtype=history.dtype).view(1, -1, 1)
+            baseline = torch.clamp(last + velocity * steps, 0.0, 1.0)
+            # Report pixel errors on a 1920x1080 reference canvas.
             delta_x = (prediction[..., 0] - future[..., 0]) * 1920.0
             delta_y = (prediction[..., 1] - future[..., 1]) * 1080.0
             distances = torch.sqrt(delta_x.square() + delta_y.square())
+            baseline_dx = (baseline[..., 0] - future[..., 0]) * 1920.0
+            baseline_dy = (baseline[..., 1] - future[..., 1]) * 1080.0
+            baseline_distances = torch.sqrt(baseline_dx.square() + baseline_dy.square())
             losses.append(float(loss.item()))
             ade_values.extend(distances.mean(dim=1).cpu().tolist())
             fde_values.extend(distances[:, -1].cpu().tolist())
+            baseline_ade_values.extend(baseline_distances.mean(dim=1).cpu().tolist())
+            baseline_fde_values.extend(baseline_distances[:, -1].cpu().tolist())
+    model_ade = float(np.mean(ade_values)) if ade_values else None
+    baseline_ade = float(np.mean(baseline_ade_values)) if baseline_ade_values else None
+    improvement = None
+    if model_ade is not None and baseline_ade is not None and baseline_ade > 0:
+        improvement = round(100.0 * (baseline_ade - model_ade) / baseline_ade, 2)
     return {
         "loss": float(np.mean(losses)) if losses else None,
-        "ade_px_on_1920x1080": float(np.mean(ade_values)) if ade_values else None,
+        "ade_px_on_1920x1080": model_ade,
         "fde_px_on_1920x1080": float(np.mean(fde_values)) if fde_values else None,
+        "constant_velocity_ade_px_on_1920x1080": baseline_ade,
+        "constant_velocity_fde_px_on_1920x1080": float(np.mean(baseline_fde_values)) if baseline_fde_values else None,
+        "ade_improvement_vs_constant_velocity_pct": improvement,
     }
-
 
 def main():
     parser = argparse.ArgumentParser()
@@ -271,7 +289,9 @@ def main():
             f"epoch {epoch:03d}/{args.epochs} "
             f"train_loss={np.mean(losses):.6f} "
             f"val_ade={metrics['ade_px_on_1920x1080']:.2f}px "
-            f"val_fde={metrics['fde_px_on_1920x1080']:.2f}px"
+            f"val_fde={metrics['fde_px_on_1920x1080']:.2f}px "
+            f"cv_ade={metrics['constant_velocity_ade_px_on_1920x1080']:.2f}px "
+            f"improvement={metrics['ade_improvement_vs_constant_velocity_pct']}%"
         )
         if metrics["ade_px_on_1920x1080"] < best_ade:
             best_ade = metrics["ade_px_on_1920x1080"]
