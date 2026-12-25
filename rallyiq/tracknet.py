@@ -259,17 +259,30 @@ class TrackNetBallDetector:
         batch_size: int = 4,
         progress_callback=None,
         target_frame_indices=None,
+        target_sample_fps: float | None = None,
+        source_fps: float | None = None,
     ) -> list[tuple[float, float, float, float, float] | None]:
         """Infer selected source frames in batches without changing frame indices.
 
-        Every selected prediction still receives four *consecutive source-frame*
-        inputs. When target_frame_indices is supplied, all other frames are
-        decoded only to maintain temporal context and their output entries stay
-        None. This allows the upload pipeline to match its chosen analysis rate
-        without shifting timestamps or fabricating detections.
+        Selection can use precomputed frame indices or an elapsed-time cadence.
+        The latter is used when the video container does not report a usable
+        frame count. All frames are decoded to preserve four consecutive
+        source-frame inputs, but model predictions are made only at selected
+        output timestamps.
         """
         if batch_size < 1:
             raise ValueError("TrackNet batch size must be positive.")
+        if target_frame_indices is not None and target_sample_fps is not None:
+            raise ValueError("Choose frame-index selection or timestamp selection, not both.")
+        if target_sample_fps is not None:
+            if source_fps is None or not np.isfinite(source_fps) or source_fps <= 0:
+                raise ValueError("A finite positive source_fps is required for timestamp selection.")
+            if not np.isfinite(target_sample_fps) or target_sample_fps <= 0:
+                raise ValueError("target_sample_fps must be finite and positive.")
+            effective_sample_fps = min(float(target_sample_fps), float(source_fps))
+        else:
+            effective_sample_fps = None
+
         target_indices = (
             None if target_frame_indices is None
             else {int(index) for index in target_frame_indices if int(index) >= 0}
@@ -289,8 +302,10 @@ class TrackNetBallDetector:
         pending: list[list[np.ndarray]] = []
         pending_indices: list[int] = []
         predictions: list[tuple[float, float, float, float, float] | None] = []
+        processed_indices: list[int] = []
         processed_frames = 0
         decoded_frames = 0
+        next_sample_time = 0.0
 
         def flush_pending():
             nonlocal processed_frames
@@ -301,6 +316,7 @@ class TrackNetBallDetector:
             )
             for target_index, prediction in zip(pending_indices, batch_predictions):
                 predictions[target_index] = prediction
+            processed_indices.extend(pending_indices)
             processed_frames += len(pending)
             pending.clear()
             pending_indices.clear()
@@ -313,7 +329,18 @@ class TrackNetBallDetector:
                 source_index = decoded_frames
                 small = cv2.resize(frame, (self.width, self.height))
                 predictions.append(None)
-                if target_indices is None or source_index in target_indices:
+
+                if target_indices is not None:
+                    selected = source_index in target_indices
+                elif effective_sample_fps is not None:
+                    timestamp = source_index / float(source_fps)
+                    selected = timestamp + 1e-6 >= next_sample_time
+                    if selected:
+                        next_sample_time += 1.0 / effective_sample_fps
+                else:
+                    selected = True
+
+                if selected:
                     pending.append(previous_frame_window(history, small, self.sequence))
                     pending_indices.append(source_index)
                 history.append(small)
@@ -335,6 +362,9 @@ class TrackNetBallDetector:
                 )
         finally:
             cap.release()
+
+        self.last_inference_frame_indices = processed_indices
+        self.last_decoded_frame_count = decoded_frames
         return predictions
 
 
