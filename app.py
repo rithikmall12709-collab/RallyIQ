@@ -788,7 +788,7 @@ if result:
                 forecast_y = [last_y] + [point["pixel_y"] for point in forecast_points]
                 path_fig.add_trace(go.Scatter(
                     x=forecast_x, y=forecast_y,
-                    mode="lines+markers", name=f"Learned forecast (+{forecast['horizon_frames']} frames)",
+                    mode="lines+markers", name=f"Learned forecast (+{forecast['horizon_seconds']:.2f}s)",
                     line=dict(width=3, color="#f0b56b", dash="dash"),
                     marker=dict(size=7, color="#f0b56b", symbol="diamond"),
                     hovertemplate="forecast x=%{x:.0f}px<br>forecast y=%{y:.0f}px<extra></extra>",
@@ -828,7 +828,14 @@ if result:
                 st.success(f"Learned short-horizon forecast available · about {forecast['horizon_seconds']:.2f} seconds ahead")
                 st.caption("The orange dashed path is a learned image-coordinate forecast, not a physics simulation or a guarantee of the ball's actual path.")
             else:
-                st.info("No usable trajectory forecast is available. A local LSTM checkpoint must include its training FPS, the latest observations must match that cadence, and at least 20 continuous observations are required. Train or retrain with scripts/train_trajectory_predictor.py.")
+                forecast_error = summary.get("trajectory_model_error")
+                if forecast_error:
+                    st.warning(f"Trajectory model unavailable: {forecast_error}")
+                st.info(
+                    "No usable trajectory forecast is available. A local LSTM checkpoint must include its training FPS, "
+                    "the latest observations must match that cadence, and at least 20 continuous observations are required. "
+                    "Train or retrain with scripts/train_trajectory_predictor.py."
+                )
             st.download_button(
                 "Download ball-trajectory observations",
                 result["ball_kinematics_csv"].read_bytes(),
