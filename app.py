@@ -502,16 +502,53 @@ if result:
     with tab4:
         events = result["events"]
         if events.empty:
-            st.info("No candidate contacts were detected. This often means the ball was too small/occluded for the general-purpose detector, or the camera view was unsuitable.")
+            st.info("No candidate contacts were detected. The ball may be too small, blurred, or occluded in this camera view.")
         else:
+            st.caption("These are machine-generated contact candidates, not confirmed strokes. Review them before using the rows as training labels.")
             display_columns = [
                 "event_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
                 "projected_court_x", "projected_court_y", "open_space_score", "depth_score",
                 "margin_score", "decision_score", "candidate_confidence", "score_source",
             ]
             st.dataframe(events[display_columns], width="stretch", hide_index=True)
-            st.download_button("Download shot events CSV", result["events_csv"].read_bytes(), file_name="rallyiq_events.csv", mime="text/csv")
+            st.markdown("**Review and label candidate events**")
+            review = events[["event_id", "timestamp_s", "hitter_id", "shot_type", "candidate_confidence", "decision_score"]].copy()
+            review = review.rename(columns={"shot_type": "initial_shot_type", "decision_score": "heuristic_score"})
+            review["reviewed"] = False
+            review["contact_confirmed"] = False
+            review["corrected_shot_type"] = "unclassified"
+            review["coach_rating"] = None
+            review["point_winner_id"] = None
+            review["coach_note"] = ""
+            edited_review = st.data_editor(
+                review,
+                key=f"event_review_{session_key}",
+                width="stretch",
+                hide_index=True,
+                disabled=["event_id", "timestamp_s", "hitter_id", "initial_shot_type", "candidate_confidence", "heuristic_score"],
+                column_config={
+                    "reviewed": st.column_config.CheckboxColumn("Reviewed"),
+                    "contact_confirmed": st.column_config.CheckboxColumn("Real racket contact?"),
+                    "corrected_shot_type": st.column_config.SelectboxColumn(
+                        "Corrected shot type",
+                        options=["unclassified", "serve", "forehand", "backhand", "volley", "overhead", "other", "not a contact"],
+                    ),
+                    "coach_rating": st.column_config.NumberColumn("Coach rating (1–5)", min_value=1, max_value=5, step=1),
+                    "point_winner_id": st.column_config.NumberColumn("Point winner ID", min_value=1, step=1),
+                    "coach_note": st.column_config.TextColumn("Coach note", max_chars=240),
+                },
+            )
+            labels = edited_review[["event_id", "reviewed", "contact_confirmed", "corrected_shot_type", "coach_rating", "point_winner_id", "coach_note"]]
+            reviewed_events = events.merge(labels, on="event_id", how="left")
+            st.download_button(
+                "Download reviewed events for future training",
+                reviewed_events.to_csv(index=False).encode("utf-8"),
+                file_name="rallyiq_reviewed_events.csv",
+                mime="text/csv",
+            )
+            st.download_button("Download original candidate events CSV", result["events_csv"].read_bytes(), file_name="rallyiq_events.csv", mime="text/csv")
         st.download_button("Download all player/ball tracks CSV", result["tracks_csv"].read_bytes(), file_name="rallyiq_tracks.csv", mime="text/csv")
+        st.download_button("Download source-rate ball kinematics CSV", result["ball_kinematics_csv"].read_bytes(), file_name="rallyiq_ball_kinematics.csv", mime="text/csv")
         st.download_button("Download analysis summary JSON", result["summary_json"].read_bytes(), file_name="rallyiq_summary.json", mime="application/json")
     with tab5:
         st.video(str(result["annotated_video"]))
