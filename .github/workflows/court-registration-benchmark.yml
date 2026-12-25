@@ -1,0 +1,76 @@
+name: Evaluate automatic tennis-court registration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/court-registration-benchmark.yml"
+      - "rallyiq/court_detection.py"
+      - "rallyiq/court_keypoints.py"
+      - "evaluate_court_registration.py"
+      - "benchmarks/racketvision_match100_court_reference.json"
+
+concurrency:
+  group: rallyiq-court-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate-court:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install minimal court detector dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install opencv-python-headless numpy
+
+      - name: Download public RacketVision tennis clip
+        run: |
+          mkdir -p data court-benchmark
+          curl --fail --location --retry 3 "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/videos/match100_000.mp4" -o data/match100_000.mp4
+
+      - name: Evaluate court registration
+        run: |
+          python evaluate_court_registration.py \
+            --video data/match100_000.mp4 \
+            --reference benchmarks/racketvision_match100_court_reference.json \
+            --output court-benchmark/metrics.json | tee court-benchmark/report.json
+
+      - name: Publish evaluation summary
+        if: always()
+        run: |
+          {
+            echo "## Automatic court registration"
+            echo
+            echo "The comparison quadrilateral is a manually estimated reference, not official court-keypoint ground truth. The reported corner errors are diagnostic only."
+            echo
+            if [ -f court-benchmark/metrics.json ]; then
+              cat court-benchmark/metrics.json
+            else
+              echo "No evaluation output was produced; see the job logs."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload court-registration metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rallyiq-court-registration-metrics
+          path: |
+            court-benchmark/
+            benchmarks/racketvision_match100_court_reference.json
+          if-no-files-found: warn
+          retention-days: 7
