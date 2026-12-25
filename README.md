@@ -78,7 +78,7 @@ The app does not yet implement a temporal transformer, reinforcement-learning po
 
 ## Requirements
 
-- Python 3.10–3.12.
+- Python 3.10–3.14 (on Windows, use Python 3.14; the current OpenCV Windows wheels do not cover Python 3.15).
 - 8 GB RAM minimum; 16 GB recommended.
 - CPU inference works, but can be slow. A compatible CUDA-enabled PyTorch install can accelerate local analysis.
 - Fixed full-court video is strongly preferred.
@@ -86,7 +86,7 @@ The app does not yet implement a temporal transformer, reinforcement-learning po
 ## Run locally (Windows PowerShell)
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
@@ -118,7 +118,7 @@ For a public demo, use short clips and expect CPU processing to be slow. Streaml
 1. Push the contents of this repository to a GitHub repository. `app.py` and `requirements.txt` must be at the repository root.
 2. Open [Streamlit Community Cloud](https://share.streamlit.io/) and connect the GitHub repository.
 3. Select branch `main` and main file path `app.py`.
-4. Select Python 3.12 in the deployment's advanced settings.
+4. Select Python 3.14 in the deployment's advanced settings.
 5. Deploy and inspect the build logs if dependency installation fails.
 6. Test the hosted app using a short, non-sensitive video.
 
