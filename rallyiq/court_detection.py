@@ -243,7 +243,13 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
     indices = np.linspace(0, max(0, total - 1), min(max_frames, total), dtype=int)
     candidates = []
     checkpoint = Path(keypoint_checkpoint) if keypoint_checkpoint else Path(__file__).resolve().parent.parent / "models" / "court_keypoints" / "court_keypoints_best.pt"
-    keypoint_detector = CourtKeypointDetector(checkpoint) if checkpoint.exists() else None
+    keypoint_detector = None
+    keypoint_model_error = None
+    if checkpoint.exists():
+        try:
+            keypoint_detector = CourtKeypointDetector(checkpoint)
+        except Exception as exc:
+            keypoint_model_error = str(exc)
     learned_candidates = []
     try:
         for index in np.unique(indices):
@@ -285,4 +291,6 @@ def detect_court_in_video(video_path: str | Path, max_frames: int = 9, keypoint_
             best.diagnostics["median_corner_spread_px"] = round(spread, 2)
     best.diagnostics["frames_with_detection"] = len(candidates)
     best.diagnostics["learned_keypoint_model"] = best.method.startswith("ResNet-18")
+    if keypoint_model_error:
+        best.diagnostics["keypoint_model_error"] = keypoint_model_error
     return best
