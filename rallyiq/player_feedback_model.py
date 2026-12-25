@@ -58,6 +58,10 @@ def _feature_frame(rows: list[dict]) -> pd.DataFrame:
             frame[column] = np.nan if column in NUMERIC_FEATURES else "unknown"
     for column in NUMERIC_FEATURES:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    if "candidate_shot_type" in frame.columns:
+        frame["candidate_shot_type"] = frame["candidate_shot_type"].fillna(
+            frame.get("shot_type", pd.Series("unknown", index=frame.index))
+        )
     for column in CATEGORICAL_FEATURES:
         frame[column] = frame[column].fillna("unknown").astype(str)
     return frame[FEATURE_COLUMNS]
