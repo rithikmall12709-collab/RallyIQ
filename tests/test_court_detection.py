@@ -94,6 +94,7 @@ class CourtDetectionTests(unittest.TestCase):
         self.assertTrue(
             "long-axis to baseline-width ratio is implausible" in metrics["reason"]
             or "one or more court corners lie outside the visible frame" in metrics["reason"]
+            or "too far from the image center" in metrics["reason"]
         )
 
     def test_baseline_geometry_rejects_corners_outside_frame(self):
@@ -114,6 +115,19 @@ class CourtDetectionTests(unittest.TestCase):
         self.assertIsNotNone(forward)
         self.assertIsNotNone(reversed_segments)
         np.testing.assert_allclose(forward, reversed_segments, atol=1e-4)
+
+
+    def test_baseline_geometry_rejects_extreme_off_center_candidate(self):
+        off_center = np.asarray([
+            [10, 650],
+            [900, 650],
+            [700, 100],
+            [10, 100],
+        ], dtype=np.float32)
+        metrics = _baseline_geometry_metrics(off_center, 1280, 720)
+        self.assertFalse(metrics["plausible"])
+        self.assertFalse(metrics["centered_enough"])
+        self.assertGreater(metrics["center_offset_ratio"], 0.18)
 
 
 if __name__ == "__main__":
