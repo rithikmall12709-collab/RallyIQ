@@ -459,6 +459,21 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
         st.exception(exc)
 
 result = st.session_state.get(f"rallyiq_result_{session_key}")
+if result and user_id:
+    saved_match_state_key = f"rallyiq_match_saved_{session_key}"
+    if not st.session_state.get(saved_match_state_key):
+        try:
+            save_match(
+                user_id,
+                session_key,
+                uploaded.name,
+                result["summary"],
+                result["events"].to_dict(orient="records"),
+                result["summary"].get("player_movement", []),
+            )
+            st.session_state[saved_match_state_key] = True
+        except Exception as exc:
+            st.warning(f"Could not save this match to your account: {exc}")
 if result:
     st.divider()
     st.subheader("3. Match analysis")
