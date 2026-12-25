@@ -23,6 +23,7 @@ from rallyiq.storage import (
     get_player_track_choice,
     list_event_reviews,
     list_matches,
+    player_feedback_summary,
     player_history,
     profile_summary,
     save_event_reviews,
@@ -660,7 +661,19 @@ if result:
                         )
                         st.plotly_chart(history_plot, width="stretch")
                     st.caption("Only matches where you explicitly selected your own player track contribute to this history. These descriptive values are not rankings or validated fitness metrics.")
+                feedback = player_feedback_summary(user_id)
+                if feedback["reviewed_candidate_events"]:
+                    st.markdown("**Your coach-reviewed stroke profile**")
+                    f1, f2, f3 = st.columns(3)
+                    f1.metric("Reviewed candidates", feedback["reviewed_candidate_events"])
+                    f2.metric("Confirmed contacts", feedback["contact_confirmed_events"])
+                    f3.metric("Contact confirmation rate", "—" if feedback["contact_confirmation_rate"] is None else f"{feedback['contact_confirmation_rate']:.0%}")
+                    if feedback["shot_type_summary"]:
+                        st.dataframe(pd.DataFrame(feedback["shot_type_summary"]), width="stretch", hide_index=True)
+                    st.caption("These statistics use only coach-reviewed events whose hitter matches your saved player track. Ratings are descriptive and depend on the reviewing coach and sample size.")
                 else:
+                    st.caption("Your coach-reviewed stroke profile will appear after you confirm and label events attributed to your selected player track.")
+                if not historical:
                     st.info("Save your player track in this match to start your private development history.")
             else:
                 st.caption("Sign in to assign your player track and build a private development history across matches.")
