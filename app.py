@@ -106,8 +106,21 @@ def draw_court_markings(frame: np.ndarray, points) -> np.ndarray:
     return canvas
 
 
-def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
+def court_figure(events: pd.DataFrame, tracks: pd.DataFrame, show_density: bool = True):
     fig = go.Figure()
+    player_rows = tracks[tracks.object_type == "player"].dropna(subset=["court_x", "court_y"]) if not tracks.empty else pd.DataFrame()
+    if show_density and len(player_rows) >= 4:
+        fig.add_trace(go.Histogram2d(
+            x=player_rows.court_x,
+            y=player_rows.court_y,
+            nbinsx=24,
+            nbinsy=48,
+            colorscale="Viridis",
+            showscale=False,
+            opacity=0.58,
+            name="Observed player-position density",
+            hovertemplate="court x=%{x:.1f}m<br>court y=%{y:.1f}m<br>observations=%{z}<extra></extra>",
+        ))
     court_lines = [
         ([0, COURT_WIDTH_M], [0, 0]),
         ([0, COURT_WIDTH_M], [COURT_LENGTH_M, COURT_LENGTH_M]),
@@ -125,12 +138,8 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
             showlegend=False, hoverinfo="skip",
         ))
 
-    if not tracks.empty:
-        player_rows = tracks[tracks.object_type == "player"]
-        longest_player_ids = (
-            player_rows.groupby("track_id").size().sort_values(ascending=False).head(2).index
-            if not player_rows.empty else []
-        )
+    if not player_rows.empty:
+        longest_player_ids = player_rows.groupby("track_id").size().sort_values(ascending=False).head(2).index
         player_colors = ["#70d6a5", "#78b7ee"]
         for index, track_id in enumerate(longest_player_ids):
             subset = player_rows[player_rows.track_id == track_id]
@@ -384,8 +393,9 @@ if result:
 
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
     with tab1:
-        st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
-        st.caption(f"The court map shows the two longest player-foot tracks. Ball flight is shown separately in the image-space trajectory view. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
+        show_density = st.checkbox("Show player-position density", value=True, help="Counts sampled player-foot positions on the calibrated court. It is a coverage visualization, not a player heat or effort measurement.")
+        st.plotly_chart(court_figure(result["events"], result["tracks"], show_density=show_density), width="stretch")
+        st.caption(f"The court map shows player-foot tracks and optional position density. Ball flight is shown separately in image-space coordinates. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
     with tab2:
         kinematics = result["ball_kinematics"]
         usable = kinematics.dropna(subset=["smoothed_x", "smoothed_y"]).copy() if not kinematics.empty else kinematics
