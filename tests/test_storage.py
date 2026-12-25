@@ -7,6 +7,7 @@ from rallyiq.storage import (
     authenticate_user,
     create_user,
     delete_user,
+    initialize_database,
     export_user_data,
     list_event_reviews,
     list_matches,
@@ -168,6 +169,25 @@ class AccountStorageTests(unittest.TestCase):
         self.assertFalse(delete_user(account["user_id"], self.db_path))
         self.assertEqual(list_matches(account["user_id"], db_path=self.db_path), [])
         self.assertIsNone(authenticate_user("player_delete", "delete-password-123", self.db_path))
+    def test_old_match_schema_migrates_without_losing_match_rows(self):
+        with sqlite3.connect(self.db_path) as connection:
+            connection.executescript(
+                """
+                CREATE TABLE users (user_id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, password_hash BLOB NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE matches (match_pk INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, match_key TEXT NOT NULL, video_name TEXT NOT NULL, created_at TEXT NOT NULL, summary_json TEXT NOT NULL, events_json TEXT NOT NULL, movement_json TEXT NOT NULL, UNIQUE(user_id, match_key));
+                CREATE TABLE event_reviews (review_pk INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, match_key TEXT NOT NULL, event_id TEXT NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0, contact_confirmed INTEGER NOT NULL DEFAULT 0, corrected_shot_type TEXT, coach_rating REAL, point_winner_id INTEGER, coach_note TEXT, updated_at TEXT NOT NULL, UNIQUE(user_id, match_key, event_id));
+                INSERT INTO users VALUES ('legacy-user', 'legacy', X'010203', X'040506', '2026-01-01T00:00:00Z');
+                INSERT INTO matches(user_id, match_key, video_name, created_at, summary_json, events_json, movement_json)
+                VALUES ('legacy-user', 'legacy-match', 'old.mp4', '2026-01-01T00:00:00Z', '{}', '[]', '[]');
+                """
+            )
+        initialize_database(self.db_path)
+        with sqlite3.connect(self.db_path) as connection:
+            columns = {row[1] for row in connection.execute('PRAGMA table_info(matches)').fetchall()}
+            row = connection.execute("SELECT match_key FROM matches WHERE user_id='legacy-user'").fetchone()
+        self.assertIn('self_track_id', columns)
+        self.assertIn('trajectory_events_json', columns)
+        self.assertEqual(row[0], 'legacy-match')
 
 if __name__ == "__main__":
     unittest.main()
