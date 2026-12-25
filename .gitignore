@@ -14,3 +14,9 @@ rallyiq/artifacts/*.joblib
 outputs/
 data/
 .pytest_cache/
+
+# Local datasets, pretrained weights, and third-party source
+models/
+third_party/
+*.pth
+*.ckpt
