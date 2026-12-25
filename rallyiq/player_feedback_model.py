@@ -243,6 +243,23 @@ def load_private_feedback_model(user_id: str, model_root: str | Path | None = No
 
 
 
+def delete_private_feedback_model(
+    user_id: str,
+    model_root: str | Path | None = None,
+) -> bool:
+    """Delete this account's model artifact without deleting its labels/history."""
+    path = personal_model_path(user_id, model_root)
+    if not path.exists():
+        return False
+    path.unlink()
+    # Remove the hashed account folder only if no other model-side files remain.
+    try:
+        path.parent.rmdir()
+    except OSError:
+        pass
+    return True
+
+
 def predict_private_self_track_coach_ratings(
     user_id: str,
     events,
