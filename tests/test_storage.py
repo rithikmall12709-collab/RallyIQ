@@ -111,6 +111,8 @@ class AccountStorageTests(unittest.TestCase):
         ]}
         save_match(first["user_id"], "private-m", "clip.mp4", summary, [], [], self.db_path)
         save_match(second["user_id"], "private-m", "clip.mp4", summary, [], [], self.db_path)
+        with self.assertRaises(ValueError):
+            save_player_track(first["user_id"], "private-m", "player_99", self.db_path)
         save_player_track(first["user_id"], "private-m", "player_2", self.db_path)
         self.assertEqual(get_player_track_choice(first["user_id"], "private-m", self.db_path), "player_2")
         self.assertIsNone(get_player_track_choice(second["user_id"], "private-m", self.db_path))
