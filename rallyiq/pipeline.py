@@ -214,7 +214,10 @@ def run_analysis(
 
     player_tracker = PlayerTracker()
     ball_tracker = BallTracker(
-        max_prediction_gap=sampled_ball_prediction_gap(source_fps, sample_fps)
+        max_prediction_gap=(
+            sampled_ball_prediction_gap(source_fps, sample_fps)
+            if tracknet is not None else 8
+        )
     )
     diagonal = math.hypot(frame_width, frame_height)
     frames = []
