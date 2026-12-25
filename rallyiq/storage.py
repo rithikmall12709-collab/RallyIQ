@@ -581,11 +581,32 @@ def export_user_data(user_id: str, db_path: str | Path | None = None):
             "self_track_id": row["self_track_id"],
             "event_reviews": list_event_reviews(user_id, match["match_key"], db_path),
         })
+    private_model_export = None
+    try:
+        from .player_feedback_model import load_private_feedback_model
+        private_bundle = load_private_feedback_model(user_id)
+        if private_bundle is not None:
+            metadata = private_bundle.get("metadata", {})
+            private_model_export = {
+                "purpose": metadata.get("purpose"),
+                "metrics": metadata.get("metrics"),
+                "trained_examples": metadata.get("trained_examples"),
+                "trained_matches": metadata.get("trained_matches"),
+                "scope": metadata.get("scope"),
+                "binary_artifact_included": False,
+            }
+    except Exception as exc:
+        private_model_export = {
+            "status": "unavailable",
+            "reason": type(exc).__name__,
+            "binary_artifact_included": False,
+        }
     return {
         "account": dict(user),
         "matches": output_matches,
         "player_history": player_history(user_id, db_path),
         "coach_feedback_summary": player_feedback_summary(user_id, db_path),
+        "private_coach_rating_model": private_model_export,
         "uploaded_videos_included": False,
     }
 
