@@ -524,7 +524,8 @@ manual_verified = st.checkbox(
     help="This confirmation is required for automatic and manual calibration until the court model has been validated on official keypoint ground truth.",
 )
 calibration_ok = calibration_ok and manual_verified
-TRACKNET_CHECKPOINT = Path("models/racketvision/balltrack_best.pth")
+REPOSITORY_ROOT = Path(__file__).resolve().parent
+TRACKNET_CHECKPOINT = REPOSITORY_ROOT / "models" / "racketvision" / "balltrack_best.pth"
 tracknet_enabled = TRACKNET_CHECKPOINT.exists()
 if tracknet_enabled:
     st.success("Tennis-specific ball model available · RacketVision TrackNetV3")
