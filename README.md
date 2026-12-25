@@ -26,7 +26,7 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 
 - Ball model: see [TRAINING.md](TRAINING.md) for the public RacketVision tennis subset, official TrackNetV3 checkpoint, and optional fine-tuning workflow.
 - Court model: `python scripts/train_court_keypoints.py --download --epochs 35 --batch-size 8` downloads the 7.26 GB public 14-landmark dataset and trains a court-keypoint model. It writes to `models/court_keypoints/court_keypoints_best.pt`.
-- Trajectory model: `python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256` trains a ball-only LSTM on the public RacketVision tennis annotations. It forecasts 5 future image positions from 20 observations and writes `models/trajectory/ball_lstm_best.pt`.
+- Trajectory model: `python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256` trains a ball-only LSTM on the public RacketVision tennis annotations. It forecasts 5 future image positions from 20 observations and writes `models/trajectory/ball_lstm_best.pt`. Evaluate the untouched test split with `python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision`.
 - Training is optional; no model is automatically trained from user uploads. The pretrained TrackNet checkpoint can be downloaded in the app. Court and trajectory models become active only after local training creates their checkpoints. See [TRAINING.md](TRAINING.md).
 
 ## System architecture
