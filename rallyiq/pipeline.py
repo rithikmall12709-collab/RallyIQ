@@ -387,6 +387,9 @@ def run_analysis(
         "max_simultaneous_player_tracks": max((len(frame["players"]) for frame in frames), default=0),
         "raw_person_detections": int(raw_person_detections),
         "retained_person_detections": int(retained_person_detections),
+        "ball_observation_frames": int(ball_frames),
+        "ball_observation_availability": round(ball_frames / len(frames), 4),
+        # Backwards-compatible alias; this is availability, not precision/recall.
         "ball_detection_rate": round(ball_frames / len(frames), 4),
         "candidate_shot_events": int(len(events)),
         "trajectory_change_candidates": int(len(trajectory_events)),
