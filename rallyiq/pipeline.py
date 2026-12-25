@@ -146,6 +146,7 @@ def run_analysis(
     retained_person_detections = 0
     court_pixels = court.image_points
 
+    latest_ball_state = None
     try:
         while True:
             ok, frame = cap.read()
@@ -153,6 +154,25 @@ def run_analysis(
                 break
             timestamp = frame_index / source_fps
             frame_index += 1
+
+            # TrackNet uses consecutive source frames, not the lower-frequency
+            # player-analysis samples. This preserves temporal detail for ball
+            # trajectories and avoids feeding artificially spaced frames.
+            if tracknet is not None:
+                frame_window.append(frame.copy())
+                prediction = tracknet.predict(list(frame_window), median_background)
+                if prediction is None:
+                    latest_ball_state = ball_tracker.update([], diagonal)
+                else:
+                    cx, cy, ball_confidence, box_width, box_height = prediction
+                    from .detection import BoxDetection
+                    ball_detection = BoxDetection(
+                        cx - box_width / 2, cy - box_height / 2,
+                        cx + box_width / 2, cy + box_height / 2,
+                        ball_confidence, 32,
+                    )
+                    latest_ball_state = ball_tracker.update([ball_detection], diagonal)
+
             if timestamp + 1e-6 < next_sample_time:
                 continue
             next_sample_time += 1.0 / sample_fps
@@ -162,32 +182,19 @@ def run_analysis(
             people = _filter_singles_player_detections(people, court)
             retained_person_detections += len(people)
             player_state = player_tracker.update(people, diagonal)
-            if tracknet is not None:
-                frame_window.append(frame.copy())
-                prediction = tracknet.predict(list(frame_window), median_background)
-                if prediction is None:
-                    balls = []
-                else:
-                    cx, cy, ball_confidence, box_width, box_height = prediction
-                    from .detection import BoxDetection
-                    balls = [BoxDetection(
-                        cx - box_width / 2, cy - box_height / 2,
-                        cx + box_width / 2, cy + box_height / 2,
-                        ball_confidence, 32,
-                    )]
-            else:
-                balls = yolo_balls
-            ball_state = ball_tracker.update(balls, diagonal)
+            if tracknet is None:
+                latest_ball_state = ball_tracker.update(yolo_balls, diagonal)
+
             record = {
                 "timestamp_s": timestamp,
                 "players": player_state,
-                "ball": ball_state,
+                "ball": latest_ball_state,
                 "width": frame_width,
                 "height": frame_height,
             }
             frames.append(record)
-            trail.append(ball_state)
-            writer.write(_draw_overlay(frame, player_state, ball_state, court_pixels, trail))
+            trail.append(latest_ball_state)
+            writer.write(_draw_overlay(frame, player_state, latest_ball_state, court_pixels, trail))
             analyzed += 1
             if progress_callback is not None and analyzed % 3 == 0:
                 fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
