@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 from pathlib import Path
 
@@ -210,7 +211,15 @@ def main():
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--output", default="models/trajectory/ball_lstm_best.pt")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--training-fps",
+        type=float,
+        default=25.0,
+        help="Source-frame cadence represented by each consecutive training sample (RacketVision benchmark defaults to 25 FPS).",
+    )
     args = parser.parse_args()
+    if not math.isfinite(args.training_fps) or args.training_fps <= 0:
+        raise ValueError("--training-fps must be finite and greater than zero.")
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -303,6 +312,7 @@ def main():
                         "dataset": "linfeng302/RacketVision",
                         "history_length": args.history,
                         "future_length": args.future,
+                        "training_fps": args.training_fps,
                         "hidden_size": args.hidden_size,
                         "num_layers": 2,
                         "dropout": 0.1,
