@@ -14,6 +14,10 @@ on:
       - "benchmarks/racketvision_match100_court_reference.json"
       - "evaluate_ball_tracking.py"
 
+concurrency:
+  group: rallyiq-tracknet-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
