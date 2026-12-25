@@ -157,7 +157,7 @@ def run_analysis(
                 continue
             next_sample_time += 1.0 / sample_fps
 
-            people, yolo_balls = detector.detect(frame)
+            people, yolo_balls = detector.detect(frame, include_ball=tracknet is None)
             raw_person_detections += len(people)
             people = _filter_singles_player_detections(people, court)
             retained_person_detections += len(people)
