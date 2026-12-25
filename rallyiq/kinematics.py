@@ -12,15 +12,27 @@ from typing import Iterable
 import numpy as np
 
 
-def _interpolate_short_gaps(x: np.ndarray, y: np.ndarray, observed: np.ndarray, max_gap_frames: int):
-    """Linearly interpolate only short internal gaps; preserve long misses."""
+def _interpolate_short_gaps(
+    x: np.ndarray,
+    y: np.ndarray,
+    observed: np.ndarray,
+    max_gap_frames: int,
+    times: np.ndarray | None = None,
+    max_gap_seconds: float | None = None,
+):
+    """Interpolate short internal misses only when their elapsed time is also short."""
     x_out = x.copy()
     y_out = y.copy()
     interpolated = np.zeros(len(x), dtype=bool)
     indices = np.flatnonzero(observed)
     for first, second in zip(indices, indices[1:]):
         gap = second - first - 1
-        if 0 < gap <= max_gap_frames:
+        elapsed_ok = (
+            times is None
+            or max_gap_seconds is None
+            or float(times[second] - times[first]) <= max_gap_seconds
+        )
+        if 0 < gap <= max_gap_frames and elapsed_ok:
             for index in range(first + 1, second):
                 fraction = (index - first) / (second - first)
                 x_out[index] = x[first] + fraction * (x[second] - x[first])
@@ -109,7 +121,9 @@ def ball_kinematics(
     observed &= np.isfinite(times) & np.isfinite(x) & np.isfinite(y)
     for index, row in enumerate(observations):
         row["observed"] = bool(observed[index])
-    x_filled, y_filled, interpolated = _interpolate_short_gaps(x, y, observed, max_gap_frames)
+    x_filled, y_filled, interpolated = _interpolate_short_gaps(
+        x, y, observed, max_gap_frames, times=times, max_gap_seconds=max_gap_seconds
+    )
     valid = observed | interpolated
 
     output = []
