@@ -1,6 +1,9 @@
 import unittest
 
-from rallyiq.trajectory_predictor import prepare_ball_history
+from rallyiq.trajectory_predictor import (
+    load_trajectory_checkpoint_safely,
+    prepare_ball_history,
+)
 
 
 class TrajectoryPredictorInputTests(unittest.TestCase):
@@ -18,6 +21,37 @@ class TrajectoryPredictorInputTests(unittest.TestCase):
         self.assertAlmostEqual(float(history[0, 0]), 0.0, places=6)
         self.assertAlmostEqual(float(history[-1, 0]), 0.95, places=6)
         self.assertAlmostEqual(float(history[10, 0]), 0.5, places=6)
+
+    def test_trajectory_checkpoint_loader_uses_weights_only(self):
+        class SafeTorch:
+            def __init__(self):
+                self.arguments = None
+
+            def load(self, path, map_location=None, weights_only=None):
+                self.arguments = (path, map_location, weights_only)
+                return {"state_dict": {}}
+
+        torch = SafeTorch()
+        loaded = load_trajectory_checkpoint_safely(torch, "trajectory.pt")
+        self.assertIn("state_dict", loaded)
+        self.assertEqual(torch.arguments, ("trajectory.pt", "cpu", True))
+
+    def test_trajectory_checkpoint_loader_never_retries_unrestricted(self):
+        class OldTorch:
+            def __init__(self):
+                self.calls = 0
+                self.weights_only = None
+
+            def load(self, path, map_location=None, weights_only=None):
+                self.calls += 1
+                self.weights_only = weights_only
+                raise TypeError("weights_only unsupported")
+
+        torch = OldTorch()
+        with self.assertRaisesRegex(RuntimeError, "safe weights-only"):
+            load_trajectory_checkpoint_safely(torch, "trajectory.pt")
+        self.assertEqual(torch.calls, 1)
+        self.assertTrue(torch.weights_only)
 
     def test_history_requires_compatible_training_fps(self):
         frames = [
