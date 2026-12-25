@@ -331,6 +331,12 @@ def run_analysis(
                 if tracknet is not None and tracknet_inference_seconds > 0 else None
             ),
             "batch_size": 4 if tracknet is not None else None,
+            "device": str(tracknet.device) if tracknet is not None else None,
+            "memory_format": (
+                "channels_last" if getattr(tracknet, "channels_last", False) else "contiguous"
+            ) if tracknet is not None else None,
+            "cpu_threads": getattr(tracknet, "cpu_threads", None) if tracknet is not None else None,
+            "mixed_precision": bool(getattr(tracknet, "mixed_precision", False)) if tracknet is not None else False,
         },
         "pose_analysis": {
             "enabled": pose_estimator is not None,
