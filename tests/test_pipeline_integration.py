@@ -157,6 +157,15 @@ class PipelineIntegrationTests(unittest.TestCase):
             ball_rows = result["tracks"][result["tracks"].object_type == "ball"]
             self.assertEqual(len(ball_rows), result["summary"]["analyzed_frames"])
             self.assertTrue(ball_rows.pixel_x.isna().any(), "Missed detections should be explicit NaN rows")
+            self.assertEqual(len(result["ball_kinematics"]), result["summary"]["analyzed_frames"])
+            self.assertTrue(
+                result["ball_kinematics"]["image_speed_px_s"].notna().any(),
+                "Sparse observations should still yield timestamp-correct image-space velocity",
+            )
+            self.assertTrue(
+                result["ball_kinematics"]["frame_index"].diff().dropna().gt(1).any(),
+                "Ball kinematics should preserve original sparse source-frame indices",
+            )
             self.assertIn("decision_score", result["events"].columns)
 
             annotated = cv2.VideoCapture(str(result["annotated_video"]))
