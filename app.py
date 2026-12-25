@@ -43,26 +43,35 @@ from rallyiq.player_feedback_model import (
 )
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
-st.title("🎾 RallyIQ")
 st.markdown(
     """
     <style>
-    .stApp { background: radial-gradient(ellipse at 12% 0%, rgba(50,125,96,.19), transparent 34%), #071614; }
-    .block-container { max-width: 1420px; padding-top: 1.4rem; padding-bottom: 3rem; }
-    [data-testid="stHeader"] { background: rgba(7,22,20,.82); }
-    h1,h2,h3 { letter-spacing: -.035em; }
+    :root { color-scheme: dark; }
+    .stApp { background: radial-gradient(ellipse at 12% 0%, rgba(69,154,116,.18), transparent 34%), #071614; }
+    .block-container { max-width: 1480px; padding: 1.5rem clamp(1rem, 3vw, 2.6rem) 3.5rem; }
+    [data-testid="stHeader"] { background: rgba(7,22,20,.62); backdrop-filter: blur(14px); }
+    [data-testid="stSidebar"] { background: linear-gradient(180deg,#0b201b,#081713); border-right: 1px solid #1d3a31; }
+    [data-testid="stSidebar"] > div:first-child { padding-top: 1.2rem; }
+    h1,h2,h3 { letter-spacing: -.035em; color: #effaf5; }
     h1 { font-weight: 820; }
-    [data-testid="stMetric"] { background: linear-gradient(145deg,#122c25,#0b1d19); border: 1px solid #24483d; border-radius: 15px; padding: 14px 16px; }
-    [data-testid="stMetricLabel"] { color: #a9c9bb; }
-    [data-testid="stMetricValue"] { color: #eafff3; }
-    div[data-testid="stTabs"] button { font-weight: 650; }
-    div[data-testid="stFileUploader"] { background: #10251f; border: 1px dashed #3f7b63; border-radius: 16px; padding: 12px; }
-    div.stButton > button[kind="primary"] { background: linear-gradient(90deg,#55c995,#8be6b7); color:#062017; border:0; border-radius:12px; font-weight:800; min-height:3rem; }
-    div.stButton > button { border-radius:10px; }
-    [data-testid="stExpander"] { border:1px solid #24483d; border-radius:12px; }
-    .rally-hero { border:1px solid #264d40; border-radius:20px; padding:22px 24px; background:linear-gradient(115deg,rgba(27,76,58,.72),rgba(10,31,26,.94)); margin:4px 0 22px 0; }
-    .rally-eyebrow { color:#8be6b7; text-transform:uppercase; letter-spacing:.16em; font-size:.72rem; font-weight:800; }
-    .rally-sub { color:#b7cec3; font-size:.94rem; margin-top:5px; }
+    h2 { font-weight: 760; }
+    [data-testid="stMetric"] { background: linear-gradient(145deg,#142e26,#0b1d19); border: 1px solid #294b40; border-radius: 16px; padding: 15px 17px; box-shadow: 0 8px 26px rgba(0,0,0,.13); }
+    [data-testid="stMetricLabel"] { color: #a9c9bb; font-size: .82rem; }
+    [data-testid="stMetricValue"] { color: #eafff3; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+    div[data-testid="stTabs"] button { font-weight: 680; border-radius: 10px 10px 0 0; padding: .55rem .9rem; }
+    div[data-testid="stFileUploader"] { background: #10251f; border: 1px dashed #477b66; border-radius: 16px; padding: 13px; }
+    [data-testid="stFileUploaderDropzone"] { background: rgba(13,38,30,.55); border: 0; }
+    div.stButton > button[kind="primary"] { background: linear-gradient(100deg,#62d5a0,#9aefc1); color:#062017; border:0; border-radius:12px; font-weight:820; min-height:3.05rem; box-shadow: 0 8px 24px rgba(85,201,149,.12); }
+    div.stButton > button { border-radius:10px; border-color:#365c4e; transition: border-color .15s ease, transform .15s ease, background .15s ease; }
+    div.stButton > button:hover { border-color:#7ee0b1; transform:translateY(-1px); }
+    [data-testid="stExpander"] { border:1px solid #294b40; border-radius:13px; background:rgba(15,36,30,.55); }
+    [data-testid="stAlert"] { border-radius:13px; border:1px solid rgba(126,224,177,.16); }
+    [data-testid="stDataFrame"], [data-testid="stTable"] { border:1px solid #24483d; border-radius:12px; overflow:hidden; }
+    .rally-hero { position:relative; overflow:hidden; border:1px solid #2a5546; border-radius:22px; padding:clamp(22px, 3vw, 34px); background:radial-gradient(circle at 92% 8%,rgba(94,205,153,.16),transparent 32%),linear-gradient(115deg,rgba(27,76,58,.8),rgba(10,31,26,.97)); margin:4px 0 24px; box-shadow:0 18px 48px rgba(0,0,0,.18); }
+    .rally-hero h1 { font-size:clamp(2.2rem,4.4vw,3.35rem); line-height:1.04; font-weight:850; letter-spacing:-.055em; color:#f1fff8; }
+    .rally-eyebrow { color:#8be6b7; text-transform:uppercase; letter-spacing:.17em; font-size:.72rem; font-weight:820; }
+    .rally-sub { color:#bdd4c9; font-size:1rem; margin-top:8px; max-width:760px; line-height:1.55; }
+    @media (max-width: 700px) { .block-container { padding-top:1rem; } .rally-hero { border-radius:16px; } div[data-testid="stTabs"] button { padding:.45rem .55rem; font-size:.82rem; } }
     </style>
     <div class="rally-hero">
       <div class="rally-eyebrow">Tennis performance intelligence</div>
@@ -112,7 +121,7 @@ def delete_session_files(
     try:
         Path(video_path).unlink(missing_ok=True)
         shutil.rmtree(result_dir, ignore_errors=True)
-        for state_key in (result_state_key, quality_state_key, court_state_key, f"{court_state_key}_error"):
+        for state_key in (result_state_key, f"{result_state_key}_signature", quality_state_key, court_state_key, f"{court_state_key}_error"):
             st.session_state.pop(state_key, None)
         st.session_state.pop("rallyiq_upload_video", None)
         st.session_state["rallyiq_deletion_complete"] = True
@@ -371,9 +380,17 @@ if not cap.isOpened():
     st.stop()
 width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
 height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-source_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+source_fps = float(cap.get(cv2.CAP_PROP_FPS))
 frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-duration = frame_count / source_fps if frame_count else 0.0
+if not np.isfinite(source_fps) or source_fps <= 0:
+    cap.release()
+    st.error("This video does not report a valid frame rate. Re-export it as a constant-frame-rate MP4 (H.264) and upload it again.")
+    st.stop()
+if width <= 0 or height <= 0 or frame_count <= 0:
+    cap.release()
+    st.error("This video has incomplete dimensions or frame-count metadata. Try re-exporting it as an H.264 MP4.")
+    st.stop()
+duration = frame_count / source_fps
 if duration > MAX_VIDEO_SECONDS:
     st.error("This public demo is limited to 45 seconds per clip. Trim the video to a single rally or short sequence and upload it again.")
     st.stop()
@@ -474,17 +491,22 @@ with st.expander("Correct court boundaries (adjust the outline if it misses a li
 
 try:
     mapper = CourtMapper(points)
+    geometry_valid = True
     calibration_ok = True
 except Exception as exc:
+    geometry_valid = False
     calibration_ok = False
     st.error(f"Court geometry is invalid: {exc}")
 
-marked = draw_court_markings(preview_frame, points)
-for point_index, (px, py) in enumerate(points, start=1):
-    cv2.circle(marked, (int(px), int(py)), 7, (0, 180, 255), -1)
-    cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
-    cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
-st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Automatic court outline — green is the inferred singles-court boundary", width="stretch")
+marked = draw_court_markings(preview_frame, points) if geometry_valid else preview_frame.copy()
+if geometry_valid:
+    for point_index, (px, py) in enumerate(points, start=1):
+        cv2.circle(marked, (int(px), int(py)), 7, (0, 180, 255), -1)
+        cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 1, cv2.LINE_AA)
+else:
+    st.caption("The court overlay is hidden until the four corner points form valid geometry.")
+st.image(cv2.cvtColor(marked, cv2.COLOR_BGR2RGB), caption="Court preview — green is the inferred singles-court boundary", width="stretch")
 st.warning(
     "Court registration is an estimate, and its evidence score is not a calibrated probability. "
     "Check that the green outline follows the singles sidelines and baselines before proceeding."
@@ -527,9 +549,18 @@ else:
 st.subheader("2. Run analysis")
 c1, c2, c3 = st.columns(3)
 with c1:
-    sample_fps = st.select_slider("Tracking rate (frames per second)", options=[4.0, 8.0, 12.0, 15.0, 24.0, 30.0], value=24.0 if tracknet_enabled else 12.0)
+    sample_fps = st.select_slider(
+        "Player and event analysis rate (FPS)",
+        options=[4.0, 8.0, 12.0, 15.0, 24.0, 30.0],
+        value=24.0 if tracknet_enabled else 12.0,
+        help="Controls how often player detection and shot-candidate analysis run. TrackNet ball localization, when installed, still processes every source frame."
+    )
 with c2:
-    confidence = st.slider("Detector confidence threshold", 0.05, 0.50, 0.12, 0.01)
+    confidence = st.slider(
+        "YOLO confidence threshold",
+        0.05, 0.50, 0.12, 0.01,
+        help="Applies to YOLO player detections and the general-purpose ball fallback. It does not change TrackNet's heatmap threshold."
+    )
 with c3:
     cuda_available = False
     cuda_device_name = None
@@ -540,12 +571,12 @@ with c3:
             cuda_device_name = torch.cuda.get_device_name(0)
     except Exception:
         cuda_available = False
-    device_options = ["Auto", "CPU"] + (["CUDA"] if cuda_available else [])
+    device_options = ["Auto", "CPU", "CUDA"] if cuda_available else ["CPU"]
     device = st.selectbox("Inference device", device_options, index=0)
     if cuda_available:
         st.caption(f"CUDA available · {cuda_device_name}")
     else:
-        st.caption("CUDA is not available on this host; Auto uses CPU.")
+        st.caption("CPU inference is active on this host.")
 pose_enabled = st.checkbox("Enable player pose and movement analysis", value=False, help="Uses the optional YOLO pose model to estimate body keypoints. Adds compute cost; it does not identify racket contact or validate stroke mechanics.")
 
 if tracknet_enabled:
@@ -601,13 +632,20 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
                 pose_enabled=pose_enabled,
                 capture_quality=capture_quality,
             )
-        st.session_state[f"rallyiq_result_{session_key}"] = result
+        result_state_key = f"rallyiq_result_{session_key}"
+        st.session_state[result_state_key] = result
+        st.session_state[f"{result_state_key}_signature"] = match_key
         st.success("Analysis completed.")
     except Exception as exc:
         st.error(f"Analysis failed: {exc}")
         st.exception(exc)
 
-result = st.session_state.get(f"rallyiq_result_{session_key}")
+result_state_key = f"rallyiq_result_{session_key}"
+result = st.session_state.get(result_state_key)
+result_signature = st.session_state.get(f"{result_state_key}_signature")
+if result is not None and result_signature != match_key:
+    result = None
+    st.info("Your court calibration or analysis settings changed after the last run. Run analysis again to generate results for the current setup.")
 if result and user_id:
     saved_match_state_key = f"rallyiq_match_saved_{user_id}_{match_key}"
     if not st.session_state.get(saved_match_state_key):
@@ -1097,7 +1135,7 @@ if result:
         if not events.empty:
             labels = pd.DataFrame({"event_id": events.event_id, "coach_rating": [None] * len(events), "point_winner_id": [None] * len(events), "coach_note": [""] * len(events)})
         else:
-            labels = pd.DataFrame(columns=["event_id", "coach_rating", "coach_note"])
+            labels = pd.DataFrame(columns=["event_id", "coach_rating", "point_winner_id", "coach_note"])
         st.download_button(
             "Download coach-rating template",
             labels.to_csv(index=False).encode("utf-8"),
