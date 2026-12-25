@@ -2,6 +2,8 @@ import os
 import shutil
 import tempfile
 import unittest
+
+import joblib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -145,6 +147,24 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
                 self.assertFalse(model_export["binary_artifact_included"])
                 self.assertNotIn("user_fingerprint", model_export)
                 delete_user(account["user_id"], Path(temp_dir) / "accounts.sqlite3")
+
+
+    def test_private_model_schema_mismatch_requires_retraining(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = train_private_feedback_model(
+                "account-schema",
+                model_root=temp_dir,
+                rows=self._training_rows(),
+                min_examples=30,
+                min_matches=3,
+            )
+            self.assertEqual(result["status"], "saved")
+            path = personal_model_path("account-schema", temp_dir)
+            bundle = joblib.load(path)
+            bundle["metadata"]["model_schema_version"] = "old-schema"
+            joblib.dump(bundle, path)
+            with self.assertRaisesRegex(ValueError, "older feature schema"):
+                load_private_feedback_model("account-schema", temp_dir)
 
 
 if __name__ == "__main__":
