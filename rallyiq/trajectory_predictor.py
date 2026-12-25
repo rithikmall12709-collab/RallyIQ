@@ -62,7 +62,8 @@ class BallTrajectoryPredictor:
             raise RuntimeError("PyTorch is required for trajectory prediction.") from exc
 
         self.torch = torch
-        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        device_name = "cuda:0" if device == "0" else device
+        self.device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
         try:
             package = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
         except TypeError:
