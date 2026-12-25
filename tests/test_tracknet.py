@@ -44,6 +44,9 @@ class TrackNetWindowTests(unittest.TestCase):
             def __getitem__(self, item):
                 return FakeTensor(self.array[item])
 
+            def float(self):
+                return self
+
             def detach(self):
                 return self
 
