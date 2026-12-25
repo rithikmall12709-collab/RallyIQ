@@ -3,7 +3,7 @@ import unittest
 import cv2
 import numpy as np
 
-from rallyiq.court_detection import _intersect, detect_court_in_frame
+from rallyiq.court_detection import _baseline_geometry_metrics, _intersect, detect_court_in_frame
 from rallyiq.court_keypoints import court_quad_from_keypoints
 
 
@@ -69,6 +69,44 @@ class CourtDetectionTests(unittest.TestCase):
         quad = court_quad_from_keypoints(points, 1280, 720)
         self.assertIsNotNone(quad)
         np.testing.assert_allclose(quad, np.asarray([[200, 620], [1080, 620], [1080, 100], [200, 100]], dtype=np.float32))
+
+    def test_baseline_geometry_accepts_plausible_perspective_court(self):
+        court = np.asarray([
+            [210, 650],
+            [1070, 650],
+            [790, 90],
+            [490, 90],
+        ], dtype=np.float32)
+        metrics = _baseline_geometry_metrics(court, 1280, 720)
+        self.assertTrue(metrics["plausible"])
+        self.assertGreater(metrics["side_to_baseline_ratio"], 0.1)
+        self.assertLess(metrics["side_to_baseline_ratio"], 2.5)
+
+    def test_baseline_geometry_rejects_tall_narrow_arena_line_fit(self):
+        false_positive = np.asarray([
+            [1664, 1179],
+            [1705, 896],
+            [1156, 24],
+            [1036, -54],
+        ], dtype=np.float32)
+        metrics = _baseline_geometry_metrics(false_positive, 1920, 1080)
+        self.assertFalse(metrics["plausible"])
+        self.assertTrue(
+            "long-axis to baseline-width ratio is implausible" in metrics["reason"]
+            or "one or more court corners lie outside the visible frame" in metrics["reason"]
+        )
+
+    def test_baseline_geometry_rejects_corners_outside_frame(self):
+        false_positive = np.asarray([
+            [-180, 650],
+            [1250, 650],
+            [1100, -120],
+            [80, -150],
+        ], dtype=np.float32)
+        metrics = _baseline_geometry_metrics(false_positive, 1280, 720)
+        self.assertFalse(metrics["plausible"])
+        self.assertFalse(metrics["inside_frame_margin"])
+
 
 if __name__ == "__main__":
     unittest.main()
