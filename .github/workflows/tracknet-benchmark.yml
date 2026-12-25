@@ -1,0 +1,120 @@
+name: Compare tennis ball detectors on public footage
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tracknet-benchmark.yml"
+      - "rallyiq/tracknet.py"
+      - "rallyiq/pipeline.py"
+      - "evaluate_ball_tracking.py"
+
+permissions:
+  contents: read
+
+jobs:
+  compare-detectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ultralytics opencv-python-headless numpy pandas scipy scikit-learn joblib huggingface_hub
+
+      - name: Download public tennis clip and annotations
+        run: |
+          mkdir -p data models/racketvision benchmark-yolo benchmark-tracknet
+          curl --fail --location --retry 3 "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/videos/match100_000.mp4" -o data/match100_000.mp4
+          curl --fail --location --retry 3 "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/all/match100/csv/000_ball.csv" -o data/match100_000_ball.csv
+
+      - name: Run YOLO fallback
+        run: |
+          python - <<'PY'
+          import cv2
+          from pathlib import Path
+          from rallyiq.pipeline import run_analysis
+          video = Path('data/match100_000.mp4')
+          cap = cv2.VideoCapture(str(video))
+          fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+          width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+          height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+          cap.release()
+          if fps <= 0:
+              raise SystemExit('Invalid public sample video FPS')
+          points = [[0.218*width, 0.787*height], [0.765*width, 0.787*height], [0.642*width, 0.292*height], [0.303*width, 0.292*height]]
+          result = run_analysis(video, points, 'benchmark-yolo', sample_fps=fps/4, confidence=0.12, device='cpu')
+          print('YOLO summary:', result['summary'])
+          PY
+
+      - name: Download official TrackNetV3 checkpoint
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from shutil import copy2
+          from huggingface_hub import hf_hub_download
+          cached = hf_hub_download(repo_id='linfeng302/RacketVision-Models', repo_type='model', filename='checkpoints/balltrack_best.pth')
+          target = Path('models/racketvision/balltrack_best.pth')
+          target.parent.mkdir(parents=True, exist_ok=True)
+          copy2(cached, target)
+          print('Checkpoint bytes:', target.stat().st_size)
+          PY
+
+      - name: Run TrackNetV3
+        run: |
+          python - <<'PY'
+          import cv2
+          from pathlib import Path
+          from rallyiq.pipeline import run_analysis
+          video = Path('data/match100_000.mp4')
+          cap = cv2.VideoCapture(str(video))
+          fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+          width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+          height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+          cap.release()
+          points = [[0.218*width, 0.787*height], [0.765*width, 0.787*height], [0.642*width, 0.292*height], [0.303*width, 0.292*height]]
+          result = run_analysis(video, points, 'benchmark-tracknet', sample_fps=fps/4, confidence=0.12, device='cpu')
+          print('TrackNet summary:', result['summary'])
+          PY
+
+      - name: Evaluate both models with identical labels and tolerance
+        run: |
+          python evaluate_ball_tracking.py --video data/match100_000.mp4 --tracks benchmark-yolo/tracks.csv --labels data/match100_000_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-yolo/metrics.json
+          python evaluate_ball_tracking.py --video data/match100_000.mp4 --tracks benchmark-tracknet/tracks.csv --labels data/match100_000_ball.csv --annotation-width 1920 --annotation-height 1080 --tolerance-px 30 --max-label-gap-frames 1 > benchmark-tracknet/metrics.json
+
+      - name: Publish comparison
+        if: always()
+        run: |
+          {
+            echo '## Public tennis ball detector comparison'
+            echo
+            echo 'Dataset: RacketVision public tennis sample. Both models use identical timestamps, label alignment, and 30 px tolerance.'
+            echo
+            for model in yolo tracknet; do
+              echo "### $model"
+              if [ -f "benchmark-$model/metrics.json" ]; then cat "benchmark-$model/metrics.json"; else echo 'No metrics produced; see logs.'; fi
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rallyiq-ball-model-comparison
+          path: |
+            benchmark-yolo/
+            benchmark-tracknet/
+            data/match100_000_ball.csv
+          if-no-files-found: warn
+          retention-days: 7
