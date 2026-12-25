@@ -527,6 +527,7 @@ if result and user_id:
                 result["summary"],
                 result["events"].to_dict(orient="records"),
                 result["summary"].get("player_movement", []),
+                trajectory_events=result["trajectory_events"].to_dict(orient="records"),
             )
             st.session_state[saved_match_state_key] = True
         except Exception as exc:
