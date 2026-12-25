@@ -24,6 +24,7 @@ from rallyiq.storage import (
     export_user_data,
     create_user,
     get_player_track_choice,
+    get_player_training_rows,
     list_event_reviews,
     list_matches,
     player_feedback_summary,
@@ -32,6 +33,12 @@ from rallyiq.storage import (
     save_event_reviews,
     save_match,
     save_player_track,
+)
+from rallyiq.player_feedback_model import (
+    load_private_feedback_model,
+    personal_model_path,
+    predict_private_coach_ratings,
+    train_private_feedback_model,
 )
 
 st.set_page_config(page_title="RallyIQ", page_icon="🎾", layout="wide")
