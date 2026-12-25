@@ -146,6 +146,26 @@ class AccountStorageTests(unittest.TestCase):
         self.assertAlmostEqual(feedback["contact_confirmation_rate"], 2.0 / 3.0, places=3)
         self.assertEqual(feedback["known_points"], 1)
         self.assertEqual({row["shot_type"] for row in feedback["shot_type_summary"]}, {"forehand", "backhand"})
+    def test_account_export_contains_structured_data_but_no_password_or_video(self):
+        account = create_user("player_export", "export-password-123", self.db_path)
+        save_match(account["user_id"], "export-match", "practice.mp4",
+                   {"candidate_shot_events": 1, "player_movement": [{"track_id": "player_1", "distance_m": 12.0}]},
+                   [{"event_id": "S1", "hitter_id": 1}], [], self.db_path)
+        save_player_track(account["user_id"], "export-match", "player_1", self.db_path)
+        exported = export_user_data(account["user_id"], self.db_path)
+        self.assertEqual(exported["account"]["username"], "player_export")
+        self.assertEqual(len(exported["matches"]), 1)
+        self.assertEqual(exported["matches"][0]["events"][0]["event_id"], "S1")
+        self.assertFalse(exported["uploaded_videos_included"])
+        self.assertNotIn("password_hash", exported["account"])
+
+    def test_account_deletion_cascades_to_match_history_and_reviews(self):
+        account = create_user("player_delete", "delete-password-123", self.db_path)
+        save_match(account["user_id"], "delete-match", "clip.mp4", {}, [], [], self.db_path)
+        self.assertTrue(delete_user(account["user_id"], self.db_path))
+        self.assertFalse(delete_user(account["user_id"], self.db_path))
+        self.assertEqual(list_matches(account["user_id"], db_path=self.db_path), [])
+        self.assertIsNone(authenticate_user("player_delete", "delete-password-123", self.db_path))
 
 if __name__ == "__main__":
     unittest.main()
