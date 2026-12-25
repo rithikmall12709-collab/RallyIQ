@@ -178,6 +178,7 @@ def player_movement_metrics(tracks):
         positions = group[["court_x", "court_y"]].to_numpy(dtype=float)
         rows = group[["timestamp_s", "court_x", "court_y"]].to_numpy(dtype=float)
         distances, speeds = [], []
+        valid_duration_s = 0.0
         for first, second in zip(rows, rows[1:]):
             dt = second[0] - first[0]
             if dt <= 0 or dt > 0.75:
@@ -189,6 +190,7 @@ def player_movement_metrics(tracks):
             if speed <= 9.0:
                 distances.append(distance)
                 speeds.append(speed)
+                valid_duration_s += dt
 
         coverage_area = 0.0
         if len(positions) >= 3:
@@ -196,7 +198,7 @@ def player_movement_metrics(tracks):
             coverage_area = float(cv2.contourArea(hull))
 
         near_fraction = float(np.mean(positions[:, 1] <= NET_Y_M)) if len(positions) else 0.0
-        tracked_duration_s = float(rows[-1, 0] - rows[0, 0]) if len(rows) >= 2 else 0.0
+        tracked_duration_s = float(valid_duration_s)
         distance_m = float(sum(distances))
         output.append(
             {
