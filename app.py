@@ -639,7 +639,8 @@ if st.button("Analyze video", type="primary", disabled=not calibration_ok, width
         st.success("Analysis completed.")
     except Exception as exc:
         st.error(f"Analysis failed: {exc}")
-        st.exception(exc)
+        with st.expander("Technical details", expanded=False):
+            st.exception(exc)
 
 result_state_key = f"rallyiq_result_{session_key}"
 result = st.session_state.get(result_state_key)
