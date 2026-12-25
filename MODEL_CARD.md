@@ -15,6 +15,7 @@ Last updated: 2026-12-25
 | Capture quality | OpenCV brightness, Laplacian-variance, resolution/FPS, and global-motion diagnostics | Heuristic sample-based checks | Warn about blur, poor light, low FPS, resolution, or camera movement | A calibrated video-quality score or guarantee of tracking accuracy |
 | Trajectory forecast (optional) | RallyIQ ball-only LSTM, 20-frame history to 5-frame forecast | Training script uses public RacketVision match-level splits; checkpoint is not bundled | Short-horizon image-coordinate prediction if a trained checkpoint exists | 3D physics, guaranteed landing location, or better-than-baseline prediction before held-out evaluation |
 | Tactical scoring | Explainable heuristic or optional coach-trained regressor | Heuristic feature code and user/coach label workflow exist | Analyze reviewed, eligible events when verified landing evidence is available | A calibrated win probability or a reliable score for an unverified contact/projection |
+| Per-account coach feedback (optional) | User-specific Random Forest regressor | Explicit training from that account's confirmed, coach-rated self-hit labels; requires 30 events across at least 3 matches and must beat a match-held-out mean baseline | Estimate the account holder's historical coach-rating tendency (1–5) on their own detected events | A universal shot-quality score, a calibrated probability, or a tactical score; it never updates shared vision weights |
 
 ## Training status
 
