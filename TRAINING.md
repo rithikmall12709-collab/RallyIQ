@@ -46,6 +46,26 @@ python scripts/download_tracknet.py
 
 That command downloads the official pretrained checkpoint; it is not the same as RallyIQ-specific fine-tuning.
 
+## Train a short-horizon ball trajectory predictor
+
+RallyIQ includes an optional ball-only LSTM forecaster. It learns the next five image-space ball positions from the preceding 20 source-frame ball observations. Training uses RacketVision's match-level `info/train.json` and `info/val.json` splits and never opens `info/test.json`.
+
+After downloading the public RacketVision tennis subset, run:
+
+```powershell
+python scripts/train_trajectory_predictor.py --data-dir data/racketvision --epochs 50 --batch-size 256
+```
+
+Or download the tennis subset and train in one step:
+
+```powershell
+python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256
+```
+
+The script builds continuous visible-ball segments, interpolates only gaps of up to two frames, creates rally-local windows, and reports validation ADE/FDE in pixels on a 1920×1080 reference canvas. It writes the best checkpoint to `models/trajectory/ball_lstm_best.pt`. An NVIDIA GPU is recommended, but CPU training is supported.
+
+The app automatically uses this checkpoint when present and draws a dashed short-horizon image-coordinate forecast. This is a learned visual extrapolation from the dataset, not a 3-D flight simulator, radar speed estimate, or guarantee of the ball's final landing point. Compare it with the untouched official test split before making generalization claims. No trained RallyIQ-specific trajectory checkpoint is bundled or claimed in this repository.
+
 ## Court detection
 
 Without a trained checkpoint, automatic court registration uses multi-frame OpenCV line-family geometry. When `models/court_keypoints/court_keypoints_best.pt` exists, the learned 14-landmark detector is attempted first and the geometry detector remains the fallback. Both approaches can fail on camera pans, extreme oblique views, indoor glare, ads, partial courts, doubles-only views, and heavy occlusion. When registration evidence is weak, inspect and correct the boundaries manually.
