@@ -409,9 +409,11 @@ def run_analysis(
         "trajectory_model_error": trajectory_model_error,
         "ball_kinematics_observations": int(sum(row["observed"] for row in kinematics)),
         "ball_kinematics_interpolated": int(sum(row["interpolated"] for row in kinematics)),
-        "ball_kinematics_fps": round(float(source_fps), 3) if tracknet is not None else float(sample_fps),
+        # Ball observations are now made at the selected analysis cadence for
+        # both TrackNet and YOLO. The video capture FPS is not the observation FPS.
+        "ball_kinematics_fps": round(float(sample_fps), 3),
         "speed_measurement": "image-plane pixels/second only; not physical mph",
-        "spin_readiness": spin_readiness(float(source_fps), None, int(ball_frames)),
+        "spin_readiness": spin_readiness(float(sample_fps), None, int(ball_frames)),
         "ball_sampling_warning": (
             "Ball trajectory is sparsely sampled; use a higher analysis FPS for better temporal detail."
             if sample_fps < min(source_fps, 24.0) else None
