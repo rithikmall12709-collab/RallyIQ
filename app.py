@@ -647,9 +647,11 @@ if result:
                     "This does not affect the saved video timestamps, but long CPU analyses may take substantially longer than clip duration."
                 )
         else:
+            analysis_rate = float(summary.get("analysis_fps") or 0.0)
+            source_rate = float(summary.get("source_fps") or 0.0)
             st.info(
                 f"TrackNet is not installed for this run. The YOLO fallback was sampled at "
-                f"{summary.get('analysis_fps', 0.0):.1f} FPS from a {summary.get('source_fps', 0.0):.1f} FPS source."
+                f"{analysis_rate:.1f} FPS from a {source_rate:.1f} FPS source."
             )
     st.warning("Image speed is measured in pixels per second, not physical mph. A floor homography cannot directly recover an airborne ball's 3-D position.")
     spin_info = summary.get("spin_readiness", {})
