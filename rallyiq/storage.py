@@ -434,3 +434,45 @@ def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
         "point_win_rate": round(sum(known_points) / len(known_points), 3) if known_points else None,
         "scope": "only account-owned matches and explicitly selected self-player tracks",
     }
+
+def export_user_data(user_id: str, db_path: str | Path | None = None):
+    """Export account-owned structured data without password hashes or videos."""
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        user = connection.execute(
+            "SELECT user_id, username, created_at FROM users WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+    if user is None:
+        raise ValueError("Account does not exist.")
+    matches = list_matches(user_id, limit=100, db_path=db_path)
+    output_matches = []
+    for match in matches:
+        with _connection(db_path) as connection:
+            row = connection.execute(
+                "SELECT events_json, movement_json, self_track_id FROM matches WHERE user_id=? AND match_key=?",
+                (user_id, match["match_key"]),
+            ).fetchone()
+        output_matches.append({
+            **match,
+            "events": json.loads(row["events_json"]),
+            "movement": json.loads(row["movement_json"]),
+            "self_track_id": row["self_track_id"],
+            "event_reviews": list_event_reviews(user_id, match["match_key"], db_path),
+        })
+    return {
+        "account": dict(user),
+        "matches": output_matches,
+        "player_history": player_history(user_id, db_path),
+        "coach_feedback_summary": player_feedback_summary(user_id, db_path),
+        "uploaded_videos_included": False,
+    }
+
+
+def delete_user(user_id: str, db_path: str | Path | None = None):
+    """Delete an account and all account-scoped matches/reviews via cascade."""
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        cursor = connection.execute("DELETE FROM users WHERE user_id=?", (user_id,))
+        deleted = cursor.rowcount > 0
+    return deleted
