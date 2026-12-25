@@ -131,6 +131,26 @@ def run_analysis(
         cap.release()
         raise RuntimeError("The video has invalid dimensions or an unsupported codec.")
 
+    try:
+        detector = YoloDetector(weights=weights, confidence=confidence, image_size=960, device=device)
+        checkpoint = Path(tracknet_checkpoint) if tracknet_checkpoint else Path(__file__).resolve().parent.parent / "models" / "racketvision" / "balltrack_best.pth"
+        tracknet = None
+        median_background = None
+        if checkpoint.exists():
+            median_background = compute_median_background(video_path)
+            tracknet = TrackNetBallDetector(checkpoint, device=device)
+
+        # Offline uploaded-video analysis can batch the source-frame windows.
+        # Keep the online local webcam script on single-frame inference instead.
+        tracknet_predictions = (
+            tracknet.predict_video(video_path, median_background, batch_size=4)
+            if tracknet is not None else []
+        )
+        pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
+    except Exception:
+        cap.release()
+        raise
+
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     annotated_path = output_dir / f"{match_id}_annotated.mp4"
     writer = cv2.VideoWriter(str(annotated_path), fourcc, sample_fps, (frame_width, frame_height))
@@ -138,22 +158,7 @@ def run_analysis(
         cap.release()
         raise RuntimeError("Could not create annotated MP4. Check local video codec support.")
 
-    detector = YoloDetector(weights=weights, confidence=confidence, image_size=960, device=device)
-    checkpoint = Path(tracknet_checkpoint) if tracknet_checkpoint else Path(__file__).resolve().parent.parent / "models" / "racketvision" / "balltrack_best.pth"
-    tracknet = None
-    median_background = None
-    if checkpoint.exists():
-        median_background = compute_median_background(video_path)
-        tracknet = TrackNetBallDetector(checkpoint, device=device)
-
-    # Offline uploaded-video analysis can batch the source-frame windows.
-    # Keep the online local webcam script on single-frame inference instead.
-    tracknet_predictions = (
-        tracknet.predict_video(video_path, median_background, batch_size=4)
-        if tracknet is not None else []
-    )
     player_tracker = PlayerTracker()
-    pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
     ball_tracker = BallTracker()
     diagonal = math.hypot(frame_width, frame_height)
     frames = []
