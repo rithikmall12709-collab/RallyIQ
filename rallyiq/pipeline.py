@@ -23,6 +23,30 @@ from .trajectory_predictor import BallTrajectoryPredictor
 from .trajectory_events import extract_trajectory_change_candidates
 
 
+def sampled_source_frame_indices(
+    total_frames: int,
+    source_fps: float,
+    sample_fps: float,
+) -> list[int]:
+    """Return the exact frame indices selected by the pipeline's time sampler."""
+    if total_frames < 0:
+        raise ValueError("Total frame count cannot be negative.")
+    if not math.isfinite(source_fps) or source_fps <= 0:
+        raise ValueError("Source FPS must be finite and positive.")
+    if not math.isfinite(sample_fps) or sample_fps <= 0:
+        raise ValueError("Sample FPS must be finite and positive.")
+
+    sample_rate = min(float(sample_fps), float(source_fps))
+    next_sample_time = 0.0
+    selected = []
+    for frame_index in range(int(total_frames)):
+        timestamp = frame_index / float(source_fps)
+        if timestamp + 1e-6 >= next_sample_time:
+            selected.append(frame_index)
+            next_sample_time += 1.0 / sample_rate
+    return selected
+
+
 def _draw_overlay(frame, players, ball, court_points, trails, poses=None):
     canvas = frame.copy()
     if court_points is not None:
@@ -147,8 +171,12 @@ def run_analysis(
             median_background = compute_median_background(video_path)
             tracknet = TrackNetBallDetector(checkpoint, device=device)
 
-        # Offline uploaded-video analysis can batch the source-frame windows.
-        # Keep the online local webcam script on single-frame inference instead.
+        # Run TrackNet only at the exact timestamps the analysis pass will use.
+        # Each selected prediction still receives four consecutive source frames.
+        tracknet_target_frames = (
+            sampled_source_frame_indices(total_frames, source_fps, sample_fps)
+            if total_frames > 0 else None
+        )
         tracknet_inference_seconds = 0.0
         if tracknet is not None:
             tracknet_started = time.perf_counter()
@@ -157,6 +185,7 @@ def run_analysis(
                 median_background,
                 batch_size=4,
                 progress_callback=progress_callback,
+                target_frame_indices=tracknet_target_frames,
             )
             tracknet_inference_seconds = time.perf_counter() - tracknet_started
         else:
@@ -331,10 +360,27 @@ def run_analysis(
         "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
         "tracknet_inference": {
             "enabled": tracknet is not None,
-            "source_frames_processed": len(tracknet_predictions) if tracknet is not None else 0,
+            "source_frames_processed": (
+                len(tracknet_target_frames)
+                if tracknet is not None and tracknet_target_frames is not None
+                else (len(tracknet_predictions) if tracknet is not None else 0)
+            ),
+            "source_frames_total": total_frames,
+            "inference_sampling_fps": sample_fps if tracknet is not None else None,
+            "source_frame_coverage_pct": (
+                round(100.0 * len(tracknet_target_frames) / total_frames, 1)
+                if tracknet is not None and tracknet_target_frames is not None and total_frames > 0
+                else (100.0 if tracknet is not None else 0.0)
+            ),
             "elapsed_seconds": round(float(tracknet_inference_seconds), 3),
             "throughput_fps": (
-                round(len(tracknet_predictions) / tracknet_inference_seconds, 2)
+                round(
+                    (
+                        len(tracknet_target_frames)
+                        if tracknet_target_frames is not None else len(tracknet_predictions)
+                    ) / tracknet_inference_seconds,
+                    2,
+                )
                 if tracknet is not None and tracknet_inference_seconds > 0 else None
             ),
             "batch_size": 4 if tracknet is not None else None,
