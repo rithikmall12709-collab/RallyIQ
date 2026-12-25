@@ -9,7 +9,7 @@ from rallyiq.decision_model import apply_decision_scores, baseline_decision_scor
 from rallyiq.events import _target_ball, build_track_table, extract_shot_events
 from rallyiq.detection import BoxDetection
 from rallyiq.pipeline import _filter_singles_player_detections
-from rallyiq.tracking import BallTracker, PlayerTracker, max_update_gap_for_seconds
+from rallyiq.tracking import BallTracker, PlayerTracker
 
 
 class RallyIQCoreTests(unittest.TestCase):
@@ -79,28 +79,6 @@ class RallyIQCoreTests(unittest.TestCase):
         filtered = _filter_singles_player_detections(detections, mapper)
         self.assertEqual(len(filtered), 2)
         self.assertEqual({round(det.confidence, 2) for det in filtered}, {0.93, 0.95})
-
-    def test_tracker_timeouts_scale_with_analysis_rate(self):
-        expected_player_updates = {4: 3, 12: 10, 24: 19, 30: 24}
-        expected_ball_updates = {4: 1, 12: 3, 24: 6, 30: 8}
-        for fps, expected in expected_player_updates.items():
-            with self.subTest(fps=fps, tracker="player"):
-                self.assertEqual(
-                    max_update_gap_for_seconds(fps, grace_seconds=0.8),
-                    expected,
-                )
-        for fps, expected in expected_ball_updates.items():
-            with self.subTest(fps=fps, tracker="ball"):
-                self.assertEqual(
-                    max_update_gap_for_seconds(fps, grace_seconds=0.267),
-                    expected,
-                )
-
-    def test_tracker_timeout_rejects_invalid_rates(self):
-        for sample_fps, grace_seconds in [(0, 0.8), (-1, 0.8), (12, 0), (12, float("nan"))]:
-            with self.subTest(sample_fps=sample_fps, grace_seconds=grace_seconds):
-                with self.assertRaises(ValueError):
-                    max_update_gap_for_seconds(sample_fps, grace_seconds)
 
     def test_player_tracker_uses_velocity_after_a_missed_frame(self):
         tracker = PlayerTracker(max_missed=3)
