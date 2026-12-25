@@ -23,6 +23,7 @@ Last updated: 2026-12-25
 - `scripts/train_public_ball_model.ps1` prepares optional fine-tuning on the public RacketVision tennis subset. It has not been run as part of this repository work.
 - `scripts/train_court_keypoints.py` trains a court landmark network from the public 14-keypoint dataset. No trained checkpoint is included.
 - `scripts/train_trajectory_predictor.py` trains an LSTM from public labeled ball trajectories. No trained checkpoint is included. The evaluator compares it with a constant-velocity baseline on the untouched official test split.
+- The private per-account coach-rating Random Forest is trained explicitly from an account's own eligible feedback through the Movement tab. It predicts that coach's subjective 1–5 rating, requires 30 confirmed self-hit labels across 3 matches, and is accepted only if it beats a mean baseline on matches held out by group. No private model artifact is bundled.
 - Human event labels are stored per account. Uploads and reviews do not automatically retrain shared or individual models.
 
 ## Measurement policy
