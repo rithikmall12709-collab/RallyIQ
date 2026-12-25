@@ -105,7 +105,17 @@ class TrackNetBallDetector:
         # RacketVision stores a small amount of NumPy metadata alongside its
         # tensors. Allowlist only these known data containers/functions while
         # retaining PyTorch weights_only=True.
-        safe_types = [HistoryBuffer, np.ndarray, np.dtype, _reconstruct, scalar]
+        safe_types = [
+            HistoryBuffer,
+            np.ndarray,
+            np.dtype,
+            _reconstruct,
+            scalar,
+            # NumPy 2 moved these functions to numpy._core, while this
+            # checkpoint was serialized with the legacy numpy.core names.
+            (_reconstruct, "numpy.core.multiarray._reconstruct"),
+            (scalar, "numpy.core.multiarray.scalar"),
+        ]
         for dtype_name in ("Float64DType", "Float32DType", "Int64DType", "Int32DType", "UInt8DType"):
             dtype_type = getattr(getattr(np, "dtypes", object()), dtype_name, None)
             if dtype_type is not None:
