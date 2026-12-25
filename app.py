@@ -656,6 +656,20 @@ if result:
         st.download_button("Download pose keypoints CSV", result["poses_csv"].read_bytes(), file_name="rallyiq_poses.csv", mime="text/csv")
         st.download_button("Download player movement CSV", result["player_movement_csv"].read_bytes(), file_name="rallyiq_player_movement.csv", mime="text/csv")
     with tab4:
+        trajectory_changes = result["trajectory_events"]
+        st.markdown("**Independent ball-path change candidates**")
+        st.caption("Abrupt path changes may be caused by racket contact, a bounce, occlusion, tracking switches, or detector noise. They are not classified as confirmed hits or bounces.")
+        if trajectory_changes.empty:
+            st.info("No sufficiently continuous, high-confidence trajectory changes were found. This layer works best with TrackNetV3 and original-frame-rate video.")
+        else:
+            st.dataframe(trajectory_changes, width="stretch", hide_index=True)
+            st.download_button(
+                "Download trajectory-change candidates",
+                result["trajectory_events_csv"].read_bytes(),
+                file_name="rallyiq_trajectory_change_events.csv",
+                mime="text/csv",
+            )
+        st.divider()
         events = result["events"]
         if events.empty:
             st.info("No candidate contacts were detected. The ball may be too small, blurred, or occluded in this camera view.")
