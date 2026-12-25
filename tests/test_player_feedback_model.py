@@ -2,6 +2,7 @@ import tempfile
 import unittest
 
 from rallyiq.player_feedback_model import (
+    delete_private_feedback_model,
     personal_model_directory,
     personal_model_path,
     predict_private_coach_ratings,
@@ -87,6 +88,20 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
             )
             self.assertEqual(result["status"], "insufficient_data")
             self.assertFalse(personal_model_path("account-small", temp_dir).exists())
+
+
+    def test_private_model_can_be_deleted_without_touching_other_users(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            first = personal_model_path("account-one", temp_dir)
+            second = personal_model_path("account-two", temp_dir)
+            first.parent.mkdir(parents=True, exist_ok=True)
+            second.parent.mkdir(parents=True, exist_ok=True)
+            first.write_bytes(b"first-model")
+            second.write_bytes(b"second-model")
+            self.assertTrue(delete_private_feedback_model("account-one", temp_dir))
+            self.assertFalse(first.exists())
+            self.assertTrue(second.exists())
+            self.assertFalse(delete_private_feedback_model("account-one", temp_dir))
 
 
 if __name__ == "__main__":
