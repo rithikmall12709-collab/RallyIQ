@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import cv2
 
+from .court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
+
 
 KEYPOINT_NAMES = (
     "nose", "left_eye", "right_eye", "left_ear", "right_ear",
@@ -142,35 +144,68 @@ def draw_pose_overlay(frame, pose_state: dict, minimum_score: float = 0.25):
 
 
 def player_movement_metrics(tracks):
-    """Compute conservative floor-plane movement metrics from tracked feet."""
+    """Summarize observed player-foot coverage and conservative floor-plane movement.
+
+    Track identity switches and bad court registration can distort these values;
+    implausible jumps and large time gaps are excluded from distance/speed.
+    """
     import pandas as pd
 
+    columns = [
+        "track_id",
+        "position_samples",
+        "distance_m",
+        "median_speed_mps",
+        "peak_speed_mps",
+        "coverage_area_m2",
+        "coverage_pct_of_singles_court",
+        "lateral_range_m",
+        "depth_range_m",
+        "near_half_occupancy_pct",
+        "far_half_occupancy_pct",
+    ]
     if tracks.empty or "player" not in set(tracks.object_type):
-        return pd.DataFrame(columns=["track_id", "distance_m", "median_speed_mps", "peak_speed_mps"])
+        return pd.DataFrame(columns=columns)
 
     output = []
     players = tracks[tracks.object_type == "player"].dropna(subset=["court_x", "court_y"])
+    court_area = COURT_WIDTH_M * COURT_LENGTH_M
     for track_id, group in players.groupby("track_id"):
         group = group.sort_values("timestamp_s")
+        positions = group[["court_x", "court_y"]].to_numpy(dtype=float)
         rows = group[["timestamp_s", "court_x", "court_y"]].to_numpy(dtype=float)
         distances, speeds = [], []
         for first, second in zip(rows, rows[1:]):
             dt = second[0] - first[0]
             if dt <= 0 or dt > 0.75:
                 continue
-            distance = float(((second[1] - first[1]) ** 2 + (second[2] - first[2]) ** 2) ** 0.5)
+            distance = float(np.linalg.norm(second[1:3] - first[1:3]))
             speed = distance / dt
             # A larger value is more likely an ID switch or calibration jump
             # than plausible player movement in a sampled broadcast video.
             if speed <= 9.0:
                 distances.append(distance)
                 speeds.append(speed)
+
+        coverage_area = 0.0
+        if len(positions) >= 3:
+            hull = cv2.convexHull(positions.astype(np.float32))
+            coverage_area = float(cv2.contourArea(hull))
+
+        near_fraction = float(np.mean(positions[:, 1] <= NET_Y_M)) if len(positions) else 0.0
         output.append(
             {
                 "track_id": track_id,
-                "distance_m": sum(distances),
-                "median_speed_mps": float(sorted(speeds)[len(speeds) // 2]) if speeds else None,
-                "peak_speed_mps": max(speeds) if speeds else None,
+                "position_samples": int(len(positions)),
+                "distance_m": round(float(sum(distances)), 3),
+                "median_speed_mps": round(float(np.median(speeds)), 3) if speeds else None,
+                "peak_speed_mps": round(float(np.max(speeds)), 3) if speeds else None,
+                "coverage_area_m2": round(coverage_area, 3),
+                "coverage_pct_of_singles_court": round(100.0 * coverage_area / court_area, 2),
+                "lateral_range_m": round(float(np.ptp(positions[:, 0])), 3) if len(positions) else 0.0,
+                "depth_range_m": round(float(np.ptp(positions[:, 1])), 3) if len(positions) else 0.0,
+                "near_half_occupancy_pct": round(near_fraction * 100.0, 1),
+                "far_half_occupancy_pct": round((1.0 - near_fraction) * 100.0, 1),
             }
         )
-    return pd.DataFrame(output)
+    return pd.DataFrame(output, columns=columns)
