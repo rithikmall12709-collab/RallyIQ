@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from pathlib import Path
 
 import cv2
@@ -141,15 +142,18 @@ def run_analysis(
 
         # Offline uploaded-video analysis can batch the source-frame windows.
         # Keep the online local webcam script on single-frame inference instead.
-        tracknet_predictions = (
-            tracknet.predict_video(
+        tracknet_inference_seconds = 0.0
+        if tracknet is not None:
+            tracknet_started = time.perf_counter()
+            tracknet_predictions = tracknet.predict_video(
                 video_path,
                 median_background,
                 batch_size=4,
                 progress_callback=progress_callback,
             )
-            if tracknet is not None else []
-        )
+            tracknet_inference_seconds = time.perf_counter() - tracknet_started
+        else:
+            tracknet_predictions = []
         pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
     except Exception:
         cap.release()
@@ -318,6 +322,16 @@ def run_analysis(
         "mean_decision_score": round(float(valid_scores.mean()), 2) if len(valid_scores) else None,
         "score_source": str(events["score_source"].iloc[0]) if not events.empty else "not available",
         "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
+        "tracknet_inference": {
+            "enabled": tracknet is not None,
+            "source_frames_processed": len(tracknet_predictions) if tracknet is not None else 0,
+            "elapsed_seconds": round(float(tracknet_inference_seconds), 3),
+            "throughput_fps": (
+                round(len(tracknet_predictions) / tracknet_inference_seconds, 2)
+                if tracknet is not None and tracknet_inference_seconds > 0 else None
+            ),
+            "batch_size": 4 if tracknet is not None else None,
+        },
         "pose_analysis": {
             "enabled": pose_estimator is not None,
             "pose_observations": int(len(pose_dataframe)),
