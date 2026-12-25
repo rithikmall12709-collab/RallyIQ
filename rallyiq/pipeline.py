@@ -142,7 +142,12 @@ def run_analysis(
         # Offline uploaded-video analysis can batch the source-frame windows.
         # Keep the online local webcam script on single-frame inference instead.
         tracknet_predictions = (
-            tracknet.predict_video(video_path, median_background, batch_size=4)
+            tracknet.predict_video(
+                video_path,
+                median_background,
+                batch_size=4,
+                progress_callback=progress_callback,
+            )
             if tracknet is not None else []
         )
         pose_estimator = YoloPoseEstimator(weights=pose_weights, device=device) if pose_enabled else None
@@ -238,7 +243,8 @@ def run_analysis(
             writer.write(_draw_overlay(frame, player_state, latest_ball_state, court_pixels, trail, pose_state))
             analyzed += 1
             if progress_callback is not None and analyzed % 3 == 0:
-                fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
+                source_fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
+                fraction = 0.5 + 0.5 * source_fraction if tracknet is not None else source_fraction
                 progress_callback(fraction, analyzed)
     finally:
         cap.release()
