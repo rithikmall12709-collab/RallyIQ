@@ -186,8 +186,8 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
                 "contact_y": round(float(candidate["ball"][1]), 2),
                 "hitter_x": round(hitter_court[0], 3) if hitter_court else np.nan,
                 "hitter_y": round(hitter_court[1], 3) if hitter_court else np.nan,
-                "target_x": round(target_court[0], 3) if target_court else np.nan,
-                "target_y": round(target_court[1], 3) if target_court else np.nan,
+                "projected_court_x": round(target_court[0], 3) if target_court else np.nan,
+                "projected_court_y": round(target_court[1], 3) if target_court else np.nan,
                 "opponent_x": round(opponent_court[0], 3) if opponent_court else np.nan,
                 "opponent_y": round(opponent_court[1], 3) if opponent_court else np.nan,
                 "open_space_score": round(open_space, 2),
@@ -197,13 +197,14 @@ def extract_shot_events(frames: list[dict], court: CourtMapper, sample_fps: floa
                 "court_plane_projected_speed_mps": round(speed, 3) if np.isfinite(speed) else np.nan,
                 "baseline_score": round(baseline_score, 2) if np.isfinite(baseline_score) else np.nan,
                 "candidate_confidence": round(confidence, 3),
-                "target_estimated": target_court is not None,
+                "court_projection_available": target_court is not None,
+                "projection_is_landing_point": False,
             }
         )
 
     event_columns = [
         "event_id", "match_id", "point_id", "timestamp_s", "hitter_id", "shot_type",
-        "contact_x", "contact_y", "hitter_x", "hitter_y", "target_x", "target_y",
+        "contact_x", "contact_y", "hitter_x", "hitter_y", "projected_court_x", "projected_court_y",
         "opponent_x", "opponent_y", "open_space_score", "depth_score", "margin_score",
         "contact_distance_ratio", "court_plane_projected_speed_mps", "baseline_score",
         "candidate_confidence", "target_estimated",
