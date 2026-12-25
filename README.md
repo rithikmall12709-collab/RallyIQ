@@ -29,6 +29,14 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 - Trajectory model: `python scripts/train_trajectory_predictor.py --data-dir data/racketvision --download --epochs 50 --batch-size 256` trains a ball-only LSTM on the public RacketVision tennis annotations. It forecasts 5 future image positions from 20 observations and writes `models/trajectory/ball_lstm_best.pt`. Evaluate the untouched test split with `python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision`.
 - Training is optional; no model is automatically trained from user uploads. The pretrained TrackNet checkpoint can be downloaded in the app. Court and trajectory models become active only after local training creates their checkpoints. See [TRAINING.md](TRAINING.md).
 
+## Player accounts and private personalization
+
+Accounts are optional; guest users can still analyze videos. A signed-in account can save structured match summaries and human-reviewed event labels. It can also select which detected track represents the account holder in a match. Only those selected tracks contribute to that account's movement history and private trend comparisons.
+
+The shared vision checkpoints are not retrained from uploads or feedback. Human labels are saved per account and can be deliberately exported for a future, reviewed training dataset. This release does not yet fine-tune a separate neural model for each player; personalization currently means player-specific history and baselines.
+
+The default SQLite database is stored under `data/`, which is ignored by Git. For a persistent hosted deployment, configure `RALLYIQ_DB_PATH` to a protected persistent disk. Do not use the default local filesystem for account persistence on a host that discards local storage.
+
 ## System architecture
 
 ```mermaid
@@ -53,13 +61,14 @@ flowchart TD
 - **Video ingest:** MP4, MOV, AVI, MKV, and M4V.
 - **Player detection:** Ultralytics YOLO11n using the general-purpose COCO `person` class.
 - **Ball detection:** optional TrackNetV3 temporal heatmap checkpoint trained for racket-sports footage; falls back to COCO `sports ball` when the checkpoint is not installed.
-- **Player tracking:** greedy distance-based association with clip-local IDs.
-- **Court calibration:** automatic line-family detection with multi-frame consensus, a heuristic line-evidence score, and optional manual correction; corners map image coordinates to an 8.23 m × 23.77 m court plane.
+- **Player tracking:** gap-aware distance/velocity association with clip-local IDs; identities can still switch after long occlusions or camera cuts.
+- **Court calibration:** optional trained 14-point ResNet-18 keypoint inference when `models/court_keypoints/court_keypoints_best.pt` exists, otherwise multi-frame OpenCV line-family geometry; manual correction remains available. Evidence scores are uncalibrated, not probabilities.
 - **Candidate shot events:** proximity windows are merged into probable contact events with estimated hitter and target.
 - **Tactical baseline:** explainable open-space, shot-depth, and court-margin heuristics produce a 0–100 baseline score.
-- **Coach feedback:** export candidate events for 1–5 coach ratings; compare the ratings with the baseline and observed point outcome labels.
+- **Human event review:** confirm/reject contact candidates, correct shot class, record coach rating, winner ID and notes, then export complete labeled rows. Signed-in users can persist these labels privately to their account.
+- **Player accounts and personalization:** optional account creation, scrypt password hashes, account-scoped match history and review labels. Players can identify their own track in each match; only explicitly selected self-tracks contribute to their private movement history. This is historical-baseline personalization, not per-user neural-weight fine-tuning.
 - **Optional supervised model:** train a Random Forest regressor from reviewed coach labels using `train_decision_model.py`.
-- **Exports:** annotated sampled-frame MP4, event CSV, track CSV (including image-space velocity/direction where available), and JSON summary.
+- **Exports:** annotated sampled-frame MP4, event CSV, all tracks, source-frame ball kinematics, pose keypoints, movement summary, and JSON summary. Optional LSTM forecasting appears only when a locally trained checkpoint exists.
 
 
 ## First public-footage benchmark (2026-12-24)
@@ -96,7 +105,7 @@ The general-purpose COCO sports-ball class is not a tennis-specific detector. Ba
 
 Shot events, targets, and shot labels are candidate estimates for manual review. The current labels `serve candidate`, `volley candidate`, and `groundstroke candidate` are rough position-based guesses, not validated stroke recognition. The 0–100 tactical score is a transparent heuristic, not a probability or proof that a shot was good. It does not yet account for spin, velocity vector, player acceleration, opponent reachable area, rally score, or strategic risk preference.
 
-The app does not yet implement a learned court-keypoint network, reliable impact/bounce localization, racket-pose estimation, validated stroke classification, a 3-D ball-flight reconstruction, a physical speed/spin estimator, or a validated decision-quality model. The automatic court detector is currently geometry-based; its line-evidence score is not a calibrated probability. Those are research directions, not completed features.
+The optional court-keypoint and trajectory LSTM models have training scripts but are not trained or bundled in this repository. Reliable impact/bounce localization, racket keypoint inference in the app, validated stroke classification, 3-D ball-flight reconstruction, physical speed/spin estimation, and a coach-validated decision-quality model are not yet complete. The current automatic court detector uses geometry unless a trained court checkpoint is installed; its evidence score is not a calibrated probability.
 
 ## Requirements
 
@@ -129,7 +138,7 @@ The first real inference run downloads `yolo11n.pt` if it is not already cached.
 
 ## Public demo safeguards
 
-The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 45 seconds, gives each session a separate upload/result path, and provides a manual delete control. Temporary files are not currently removed by a background cleanup service; delete them from the app or remove the RallyIQ temporary folders when finished.
+The Streamlit configuration limits uploads to 50 MB. The application also limits each clip to 45 seconds, gives each session a separate upload/result path, and provides a manual delete control. Temporary video files are not currently removed by a background cleanup service; delete them from the app or remove the RallyIQ temporary folders when finished. The optional SQLite account database stores structured summaries and labels, not uploaded videos. Its default path is `data/rallyiq_accounts.sqlite3`; set `RALLYIQ_DB_PATH` to a persistent mounted volume before hosted use because ephemeral hosts can discard local files. Account authentication is a prototype and does not yet include email verification, password reset, MFA, abuse throttling, or production security hardening.
 
 When used locally, video processing happens on the user's computer. When hosted, uploaded video is sent to the hosting provider's server and may be temporarily stored there for processing. Do not upload private footage or videos of people who have not consented. These safeguards are basic demo controls, not a full privacy or multi-user security system.
 
@@ -164,7 +173,7 @@ Run the current automated suite:
 python -m unittest discover -s tests -v
 ```
 
-The suite currently contains 19 unit/integration tests covering court mapping, automatic court registration on a synthetic perspective court, image-plane kinematics, spin-quality gating, pose-to-player assignment, player movement metrics, heuristic scores, event extraction, and a deterministic end-to-end pipeline smoke test. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
+The automated suite now covers Streamlit startup, court mapping and synthetic court registration, image-plane kinematics and gap interpolation, spin-quality gating, pose assignment and player movement metrics, ball/player tracking gaps, candidate event extraction, end-to-end video processing, account authentication, cross-user data isolation, review-label persistence, and self-player history selection. Check the latest [GitHub Actions run](https://github.com/rithikmall12709-collab/RallyIQ/actions) for the current test count and result. The smoke test uses generated video frames and a fake detector. It validates video decoding, sampling, tracking, event generation, and output writing; it does **not** test real YOLO accuracy.
 
 For the public RacketVision data, pretrained TrackNetV3 checkpoint, training recipe, licensing, and the limits on speed/spin measurements, see [`TRAINING.md`](TRAINING.md) and [`TEST_DATA.md`](TEST_DATA.md). The public RacketVision dataset is a useful next evaluation set. Report precision, recall, and pixel localization error only after matching RallyIQ samples to the ground-truth frame indices and coordinates.
 
