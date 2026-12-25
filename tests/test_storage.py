@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from rallyiq.player_feedback_model import personal_model_directory, personal_model_path
+from rallyiq.player_feedback_model import delete_private_feedback_model, personal_model_directory, personal_model_path
 from rallyiq.storage import (
     authenticate_user,
     create_user,
@@ -264,6 +264,27 @@ class AccountStorageTests(unittest.TestCase):
         self.assertEqual(rows[0]["corrected_shot_type"], "forehand")
         self.assertEqual(rows[0]["coach_rating"], 4.0)
         self.assertEqual(rows[0]["candidate_shot_type"], "groundstroke candidate")
+
+    def test_model_only_deletion_preserves_account_match_history_and_labels(self):
+        account = create_user("player_keep_labels", "keep-labels-password-123", self.db_path)
+        save_match(
+            account["user_id"], "kept-match", "clip.mp4", {},
+            [{"event_id": "S1", "hitter_id": 1}],
+            [{"track_id": "player_1", "distance_m": 35.0}],
+            self.db_path,
+        )
+        save_event_reviews(account["user_id"], "kept-match", [
+            {"event_id": "S1", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "forehand", "coach_rating": 4}
+        ], self.db_path)
+        with tempfile.TemporaryDirectory() as model_root:
+            model_file = personal_model_path(account["user_id"], model_root)
+            model_file.parent.mkdir(parents=True, exist_ok=True)
+            model_file.write_bytes(b"private-model")
+            self.assertTrue(delete_private_feedback_model(account["user_id"], model_root))
+            self.assertFalse(model_file.exists())
+            self.assertEqual(len(list_matches(account["user_id"], db_path=self.db_path)), 1)
+            self.assertEqual(len(list_event_reviews(account["user_id"], "kept-match", self.db_path)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
