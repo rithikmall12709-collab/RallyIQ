@@ -5,6 +5,7 @@ from rallyiq.player_feedback_model import (
     personal_model_directory,
     personal_model_path,
     predict_private_coach_ratings,
+    _feature_frame,
     train_private_feedback_model,
 )
 
@@ -58,6 +59,12 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
                 [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
                 model_root=temp_dir,
             ))
+
+    def test_live_shot_type_maps_to_training_categorical_feature(self):
+        features = _feature_frame([
+            {"shot_type": "forehand candidate", "candidate_confidence": 0.8}
+        ])
+        self.assertEqual(features.iloc[0]["candidate_shot_type"], "forehand candidate")
 
     def test_training_requires_minimum_sample_and_match_counts(self):
         with tempfile.TemporaryDirectory() as temp_dir:
