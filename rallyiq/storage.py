@@ -136,7 +136,7 @@ def create_user(username: str, password: str, db_path: str | Path | None = None)
 
 def authenticate_user(username: str, password: str, db_path: str | Path | None = None):
     initialize_database(db_path)
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         row = connection.execute(
             "SELECT user_id, username, salt, password_hash FROM users WHERE username = ? COLLATE NOCASE",
             ((username or "").strip(),),
@@ -181,7 +181,7 @@ def save_match(
     summary_json = json.dumps(_json_safe(summary), separators=(",", ":"))
     events_json = json.dumps(_json_safe(list(events)), separators=(",", ":"))
     movement_json = json.dumps(_json_safe(list(movement)), separators=(",", ":"))
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         connection.execute(
             """
             INSERT INTO matches(user_id, match_key, video_name, created_at, summary_json, events_json, movement_json)
@@ -198,7 +198,7 @@ def save_match(
 
 def list_matches(user_id: str, limit: int = 20, db_path: str | Path | None = None):
     initialize_database(db_path)
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         rows = connection.execute(
             """
             SELECT match_key, video_name, created_at, summary_json
@@ -249,7 +249,7 @@ def save_event_reviews(
                 timestamp,
             )
         )
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         connection.executemany(
             """
             INSERT INTO event_reviews(
@@ -271,7 +271,7 @@ def save_event_reviews(
 
 def list_event_reviews(user_id: str, match_key: str, db_path: str | Path | None = None):
     initialize_database(db_path)
-    with _connect(db_path) as connection:
+    with _connection(db_path) as connection:
         rows = connection.execute(
             """
             SELECT event_id, reviewed, contact_confirmed, corrected_shot_type,
