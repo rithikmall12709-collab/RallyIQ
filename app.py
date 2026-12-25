@@ -760,6 +760,38 @@ if result:
                     st.caption("These statistics use only coach-reviewed events whose hitter matches your saved player track. Ratings are descriptive and depend on the reviewing coach and sample size.")
                 else:
                     st.caption("Your coach-reviewed stroke profile will appear after you confirm and label events attributed to your selected player track.")
+                st.markdown("**Your private AI model**")
+                training_rows = get_player_training_rows(user_id)
+                training_match_count = len({row["user_match_key"] for row in training_rows})
+                training_col1, training_col2 = st.columns(2)
+                training_col1.metric("Rated self-hit examples", len(training_rows))
+                training_col2.metric("Matches represented", training_match_count)
+                st.caption("This optional model learns only how your own coach has historically rated your confirmed, self-hit events. It does not train the shared vision model or produce a tactical shot-quality score.")
+                training_result_key = f"private_feedback_training_{user_id}"
+                last_training_result = st.session_state.get(training_result_key)
+                if last_training_result:
+                    if last_training_result.get("status") == "saved":
+                        metrics = last_training_result["metrics"]
+                        st.success(f"Private model saved · held-out MAE {metrics['mae']:.2f} vs mean baseline {metrics['mean_baseline_mae']:.2f} across {metrics['test_matches']} unseen match(es).")
+                    elif last_training_result.get("status") == "not_better_than_baseline":
+                        st.warning("The latest private model did not beat the held-out baseline, so it was not saved. Any previous model remains unchanged.")
+                    elif last_training_result.get("status") == "insufficient_data":
+                        st.info(last_training_result.get("message", "More reviewed examples are needed before training."))
+                if st.button(
+                    "Train / update my private coach-rating model",
+                    key=f"train_private_feedback_model_{user_id}",
+                    disabled=(len(training_rows) < 30 or training_match_count < 3),
+                ):
+                    with st.spinner("Training and evaluating your private model on held-out matches..."):
+                        training_outcome = train_private_feedback_model(user_id)
+                    st.session_state[training_result_key] = training_outcome
+                    st.rerun()
+                private_model = load_private_feedback_model(user_id)
+                if private_model:
+                    model_metrics = private_model["metadata"]["metrics"]
+                    st.caption(f"Active private model · {model_metrics['examples']} examples from {model_metrics['matches']} matches · MAE {model_metrics['mae']:.2f}. Predictions are coach-rating estimates, not calibrated performance scores.")
+                else:
+                    st.caption("Training unlocks after 30 coach-rated, confirmed self-hit events across at least 3 matches.")
                 if not historical:
                     st.info("Save your player track in this match to start your private development history.")
             else:
