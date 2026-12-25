@@ -50,6 +50,14 @@ class TrajectoryEventTests(unittest.TestCase):
         events = extract_trajectory_change_candidates(rows, [], 1280, 720)
         self.assertTrue(events.empty)
 
+    def test_vertical_reversal_without_player_is_only_a_bounce_candidate(self):
+        velocities = [(220.0, 220.0)] * 5 + [(220.0, -220.0)] * 5
+        rows = self._kinematics(velocities)
+        events = extract_trajectory_change_candidates(rows, [], 1280, 720)
+        self.assertGreaterEqual(len(events), 1)
+        self.assertTrue(bool(events.iloc[0]["vertical_velocity_reversal"]))
+        self.assertTrue(bool(events.iloc[0]["possible_bounce_candidate"]))
+        self.assertIn("possible bounce", events.iloc[0]["suggested_cause"])
 
 if __name__ == "__main__":
     unittest.main()
