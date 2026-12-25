@@ -96,9 +96,12 @@ def main():
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
     fps_source = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-    detector = None if args.skip_players else YoloDetector(
+    # Keep YOLO available whenever it is needed for either players or the
+    # sports-ball fallback. --skip-players must not disable ball detection.
+    needs_yolo = (not args.skip_players) or (tracknet is None)
+    detector = YoloDetector(
         weights="yolo11n.pt", confidence=args.confidence, image_size=640, device=device
-    )
+    ) if needs_yolo else None
     checkpoint = ROOT / "models" / "racketvision" / "balltrack_best.pth"
     tracknet = None
     model_name = "YOLO COCO fallback"
@@ -209,20 +212,28 @@ def main():
                     position_trail.append(ball_point)
             else:
                 ball_point = None
-                if detector is not None:
-                    people, balls = detector.detect(frame, include_ball=True)
-                    if balls:
-                        ball_point = ball_tracker.update(balls, math.hypot(width, height))
+
+            # One YOLO forward pass per frame serves both player tracking and
+            # the sports-ball fallback. TrackNet already owns ball inference.
+            people, yolo_balls = ([], [])
+            if detector is not None:
+                people, yolo_balls = detector.detect(
+                    frame,
+                    include_ball=(tracknet is None),
+                    include_players=(not args.skip_players),
+                )
+
+            if tracknet is None:
+                if yolo_balls:
+                    ball_point = ball_tracker.update(yolo_balls, math.hypot(width, height))
+                    if ball_point is not None:
                         ball_history.append((timestamp, float(ball_point[0]), float(ball_point[1])))
                         position_trail.append(ball_point)
-                    else:
-                        ball_tracker.update([], math.hypot(width, height))
                 else:
-                    ball_tracker.update([], math.hypot(width, height))
+                    ball_point = ball_tracker.update([], math.hypot(width, height))
 
             players = {}
-            if detector is not None:
-                people, _ = detector.detect(frame, include_ball=(tracknet is None))
+            if not args.skip_players:
                 if court_mapper is not None:
                     people = _filter_singles_player_detections(people, court_mapper)
                 players = player_tracker.update(people, math.hypot(width, height))
