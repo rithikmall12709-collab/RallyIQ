@@ -42,6 +42,18 @@ class KinematicsTests(unittest.TestCase):
         self.assertIsNone(result[0]["image_speed_px_s"])
         self.assertIsNone(result[2]["image_speed_px_s"])
 
+    def test_missing_timestamp_on_an_occluded_sample_does_not_poison_velocity(self):
+        frames = [
+            {"timestamp_s": 0.0, "ball": (0.0, 0.0)},
+            {"timestamp_s": float("nan"), "ball": None},
+            {"timestamp_s": 2.0 / 30.0, "ball": (20.0, 0.0)},
+        ]
+        result = ball_kinematics(frames)
+        self.assertFalse(result[1]["interpolated"])
+        self.assertIsNone(result[1]["image_speed_px_s"])
+        self.assertAlmostEqual(result[0]["image_speed_px_s"], 300.0, places=4)
+        self.assertAlmostEqual(result[2]["image_speed_px_s"], 300.0, places=4)
+
     def test_large_observation_gap_is_not_reported_as_speed(self):
         frames = [
             {"timestamp_s": 0.0, "ball": (0.0, 0.0)},
