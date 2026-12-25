@@ -397,7 +397,7 @@ def player_history(user_id: str, db_path: str | Path | None = None):
 
 def profile_summary(user_id: str, db_path: str | Path | None = None):
     """Return private account totals and movement baselines for self-assigned tracks."""
-    matches = list_matches(user_id, limit=100, db_path=db_path)
+    matches = list_matches(user_id, limit=None, db_path=db_path)
     total_events = sum(int(match["summary"].get("candidate_shot_events", 0)) for match in matches)
     total_reviews = sum(len(list_event_reviews(user_id, match["match_key"], db_path)) for match in matches)
     history = player_history(user_id, db_path)
