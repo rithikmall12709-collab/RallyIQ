@@ -45,6 +45,17 @@ class TrajectoryEventTests(unittest.TestCase):
         self.assertEqual(events.iloc[0]["nearest_player_id"], 2)
         self.assertEqual(events.iloc[0]["event_label"], "near-player trajectory change")
 
+    def test_flags_direction_change_when_observations_skip_source_frames(self):
+        rows = self._kinematics([(220.0, 0.0)] * 5 + [(-220.0, 0.0)] * 5)
+        for row in rows:
+            row["frame_index"] *= 3
+            row["timestamp_s"] *= 3
+        events = extract_trajectory_change_candidates(
+            rows, [], 1280, 720, angle_threshold_deg=55.0
+        )
+        self.assertGreaterEqual(len(events), 1)
+        self.assertIn("trajectory change", events.iloc[0]["event_label"])
+
     def test_constant_direction_does_not_create_events(self):
         rows = self._kinematics([(200.0, 10.0)] * 12)
         events = extract_trajectory_change_candidates(rows, [], 1280, 720)

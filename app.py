@@ -687,7 +687,7 @@ if result:
             throughput = tracknet_info.get("throughput_fps")
             source_rate = float(summary.get("source_fps") or 0.0)
             details = st.columns(4)
-            details[0].metric("TrackNet throughput", "—" if throughput is None else f"{throughput:.2f} src FPS")
+            details[0].metric("Model predictions / s", "—" if throughput is None else f"{throughput:.2f}")
             details[1].metric("Inference time", f"{tracknet_info.get('elapsed_seconds', 0.0):.1f} s")
             details[2].metric("Device", str(tracknet_info.get("device") or "unknown").upper())
             details[3].metric("Batch size", tracknet_info.get("batch_size") or "—")
@@ -811,14 +811,14 @@ if result:
             table_rows = usable[usable["observed"] == True]
             columns = ["timestamp_s", "pixel_x", "pixel_y", "image_speed_px_s", "image_direction_deg", "image_acceleration_px_s2"]
             st.dataframe(table_rows[columns], width="stretch", hide_index=True)
-            st.caption(f"{len(observed_points):,} observed ball frames · {len(interpolated_points):,} short-gap interpolations · {summary.get('ball_kinematics_fps', 0):.1f} Hz trajectory source.")
+            st.caption(f"{len(observed_points):,} observed ball frames · {len(interpolated_points):,} short-gap interpolations · {summary.get('ball_kinematics_fps', 0):.1f} Hz nominal ball-observation rate. Original video timestamps are retained.")
             if forecast and forecast.get("points"):
                 st.success(f"Learned short-horizon forecast available · {forecast['horizon_frames']} source frames ahead")
                 st.caption("The orange dashed path is a learned image-coordinate forecast, not a physics simulation or a guarantee of the ball's actual path.")
             else:
                 st.info("No trained RallyIQ trajectory checkpoint was found, or the latest 20 source frames lacked enough continuous ball observations. Train one with scripts/train_trajectory_predictor.py.")
             st.download_button(
-                "Download source-rate ball kinematics",
+                "Download ball-trajectory observations",
                 result["ball_kinematics_csv"].read_bytes(),
                 file_name="rallyiq_ball_kinematics.csv",
                 mime="text/csv",
@@ -1132,7 +1132,7 @@ if result:
             )
             st.download_button("Download original candidate events CSV", result["events_csv"].read_bytes(), file_name="rallyiq_events.csv", mime="text/csv")
         st.download_button("Download all player/ball tracks CSV", result["tracks_csv"].read_bytes(), file_name="rallyiq_tracks.csv", mime="text/csv")
-        st.download_button("Download source-rate ball kinematics CSV", result["ball_kinematics_csv"].read_bytes(), file_name="rallyiq_ball_kinematics.csv", mime="text/csv")
+        st.download_button("Download ball-trajectory observations CSV", result["ball_kinematics_csv"].read_bytes(), file_name="rallyiq_ball_kinematics.csv", mime="text/csv")
         st.download_button("Download analysis summary JSON", result["summary_json"].read_bytes(), file_name="rallyiq_summary.json", mime="application/json")
     with tab5:
         st.video(str(result["annotated_video"]))

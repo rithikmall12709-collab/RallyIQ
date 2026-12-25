@@ -1,4 +1,4 @@
-"""Reviewable ball-trajectory change candidates from source-frame kinematics."""
+"""Reviewable trajectory-change candidates from timestamped ball observations."""
 from __future__ import annotations
 
 import math
@@ -14,6 +14,7 @@ def extract_trajectory_change_candidates(
     height: int,
     angle_threshold_deg: float = 55.0,
     minimum_speed_px_s: float | None = None,
+    max_observation_gap_s: float = 0.18,
 ):
     """Flag abrupt changes between incoming and outgoing image-space velocity.
 
@@ -39,7 +40,13 @@ def extract_trajectory_change_candidates(
         "evidence_score",
         "score_is_calibrated_probability",
     ]
-    if len(kinematics) < 5:
+    if not math.isfinite(max_observation_gap_s) or max_observation_gap_s <= 0:
+        raise ValueError("Maximum observation gap must be finite and positive.")
+    observed_rows = [
+        row for row in kinematics
+        if row.get("observed") and not row.get("interpolated")
+    ]
+    if len(observed_rows) < 5:
         return pd.DataFrame(columns=columns)
 
     diagonal = max(1.0, math.hypot(width, height))
@@ -47,14 +54,16 @@ def extract_trajectory_change_candidates(
     rows = []
     used_times = []
 
-    for index in range(2, len(kinematics) - 2):
-        window = kinematics[index - 2:index + 3]
-        required = [window[0], window[1], window[3], window[4]]
-        if not all(item.get("observed") and not item.get("interpolated") for item in required):
+    for index in range(2, len(observed_rows) - 2):
+        window = observed_rows[index - 2:index + 3]
+        window_times = np.asarray([float(item["timestamp_s"]) for item in window], dtype=float)
+        if (
+            not np.isfinite(window_times).all()
+            or np.any(np.diff(window_times) <= 0)
+            or np.any(np.diff(window_times) > max_observation_gap_s)
+        ):
             continue
-        center = kinematics[index]
-        if not center.get("observed"):
-            continue
+        center = window[2]
 
         incoming_vectors = [
             (float(item["image_velocity_x_px_s"]), float(item["image_velocity_y_px_s"]))

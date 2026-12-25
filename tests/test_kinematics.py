@@ -27,6 +27,20 @@ class KinematicsTests(unittest.TestCase):
         self.assertIsNone(result[0]["image_speed_px_s"])
         self.assertIsNone(result[1]["image_speed_px_s"])
 
+    def test_sparse_source_frame_indices_use_real_timestamp_intervals(self):
+        frames = [
+            {
+                "source_frame_index": index * 4,
+                "timestamp_s": index * 0.16,
+                "ball": (index * 16.0, 20.0),
+            }
+            for index in range(5)
+        ]
+        result = ball_kinematics(frames)
+        self.assertEqual(len(result), 5)
+        self.assertAlmostEqual(result[2]["image_speed_px_s"], 100.0, places=3)
+        self.assertEqual(result[2]["frame_index"], 8)
+
     def test_spin_is_withheld_without_high_quality_capture(self):
         result = spin_readiness(30.0, 5.0, 20)
         self.assertFalse(result["estimate_available"])

@@ -1,8 +1,8 @@
-"""Full-frame-rate ball path and image-space kinematics.
+"""Timestamp-aware ball path and image-space kinematics from sampled detections.
 
 A court homography maps the floor only. Ball coordinates are therefore kept in
 image space for flight analysis; this module never reports image velocity as
-physical mph or spin RPM.
+physical mph or spin RPM. Sparse observations retain their actual timestamps.
 """
 from __future__ import annotations
 
@@ -29,29 +29,53 @@ def _interpolate_short_gaps(x: np.ndarray, y: np.ndarray, observed: np.ndarray, 
     return x_out, y_out, interpolated
 
 
-def _contiguous_segments(valid: np.ndarray):
+def _time_contiguous_segments(
+    valid: np.ndarray,
+    times: np.ndarray,
+    max_gap_seconds: float,
+):
+    """Group valid samples by elapsed time rather than adjacent source indices."""
     indices = np.flatnonzero(valid)
     if len(indices) == 0:
         return []
-    splits = np.where(np.diff(indices) > 1)[0] + 1
-    return [part for part in np.split(indices, splits) if len(part)]
+    elapsed = np.diff(times[indices])
+    split_points = np.where((elapsed > max_gap_seconds) | (elapsed <= 0))[0] + 1
+    return [part for part in np.split(indices, split_points) if len(part)]
 
 
-def _smooth(values: np.ndarray) -> np.ndarray:
-    """Light five-frame symmetric smoothing without shifting timestamps."""
-    if len(values) < 5:
+def _smooth(values: np.ndarray, times: np.ndarray) -> np.ndarray:
+    """Apply short symmetric smoothing scaled to the actual sample cadence."""
+    if len(values) < 3:
         return values.copy()
-    kernel = np.asarray([1.0, 2.0, 3.0, 2.0, 1.0], dtype=float)
+    intervals = np.diff(times)
+    intervals = intervals[np.isfinite(intervals) & (intervals > 0)]
+    if not len(intervals):
+        return values.copy()
+    median_interval = float(np.median(intervals))
+    window_length = min(5, int(round(0.16 / median_interval)) + 1)
+    if window_length % 2 == 0:
+        window_length -= 1
+    if window_length < 3 or len(values) < window_length:
+        return values.copy()
+    half_window = window_length // 2
+    rising = np.arange(1, half_window + 2, dtype=float)
+    kernel = np.concatenate([rising, rising[-2::-1]])
     kernel /= kernel.sum()
-    padded = np.pad(values, (2, 2), mode="edge")
+    padded = np.pad(values, (half_window, half_window), mode="edge")
     return np.convolve(padded, kernel, mode="valid")
 
 
-def ball_kinematics(frames: Iterable[dict], max_gap_frames: int = 2) -> list[dict]:
-    """Estimate smoothed image-plane velocity and acceleration at source rate.
+def ball_kinematics(
+    frames: Iterable[dict],
+    max_gap_frames: int = 2,
+    max_gap_seconds: float = 0.18,
+) -> list[dict]:
+    """Estimate image-plane velocity at usable observations using real timestamps.
 
-    Short gaps of at most max_gap_frames are interpolated and explicitly
-    tagged. Longer gaps split the trajectory and never receive invented values.
+    Short source-frame gaps of at most max_gap_frames are interpolated and
+    explicitly tagged. Larger source-index gaps can still contribute to a
+    velocity estimate when timestamps are close enough; gaps over
+    max_gap_seconds split the path rather than bridging separate rallies.
     """
     observations = []
     for index, frame in enumerate(frames):
@@ -73,11 +97,18 @@ def ball_kinematics(frames: Iterable[dict], max_gap_frames: int = 2) -> list[dic
     if not observations:
         return []
 
+    if max_gap_frames < 0:
+        raise ValueError("Maximum interpolation gap cannot be negative.")
+    if not math.isfinite(max_gap_seconds) or max_gap_seconds <= 0:
+        raise ValueError("Maximum observation gap must be finite and positive.")
+
     times = np.asarray([row["timestamp_s"] for row in observations], dtype=float)
     x = np.asarray([row["pixel_x"] for row in observations], dtype=float)
     y = np.asarray([row["pixel_y"] for row in observations], dtype=float)
     observed = np.asarray([row["observed"] for row in observations], dtype=bool)
-    observed &= np.isfinite(times)
+    observed &= np.isfinite(times) & np.isfinite(x) & np.isfinite(y)
+    for index, row in enumerate(observations):
+        row["observed"] = bool(observed[index])
     x_filled, y_filled, interpolated = _interpolate_short_gaps(x, y, observed, max_gap_frames)
     valid = observed | interpolated
 
@@ -99,18 +130,14 @@ def ball_kinematics(frames: Iterable[dict], max_gap_frames: int = 2) -> list[dic
             }
         )
 
-    for contiguous in _contiguous_segments(valid):
-        # A timestamp discontinuity is a real trajectory break even if no
-        # explicit None row exists (for example a dropped/corrupt video segment).
-        time_splits = np.where(np.diff(times[contiguous]) > 0.5)[0] + 1
-        for segment in np.split(contiguous, time_splits):
-            if len(segment) < 2:
-                continue
-            sx = _smooth(x_filled[segment])
-            sy = _smooth(y_filled[segment])
-            segment_times = times[segment]
-            if np.any(np.diff(segment_times) <= 0):
-                continue
+    for segment in _time_contiguous_segments(valid, times, max_gap_seconds):
+        if len(segment) < 2:
+            continue
+        segment_times = times[segment]
+        if np.any(np.diff(segment_times) <= 0):
+            continue
+        sx = _smooth(x_filled[segment], segment_times)
+        sy = _smooth(y_filled[segment], segment_times)
             vx = np.gradient(sx, segment_times)
             vy = np.gradient(sy, segment_times)
             speed = np.hypot(vx, vy)
