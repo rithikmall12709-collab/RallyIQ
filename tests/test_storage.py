@@ -6,6 +6,8 @@ from pathlib import Path
 from rallyiq.storage import (
     authenticate_user,
     create_user,
+    delete_user,
+    export_user_data,
     list_event_reviews,
     list_matches,
     get_player_track_choice,
