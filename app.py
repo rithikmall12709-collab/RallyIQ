@@ -816,7 +816,7 @@ if result:
                 st.success(f"Learned short-horizon forecast available · {forecast['horizon_frames']} source frames ahead")
                 st.caption("The orange dashed path is a learned image-coordinate forecast, not a physics simulation or a guarantee of the ball's actual path.")
             else:
-                st.info("No trained RallyIQ trajectory checkpoint was found, or the latest 20 source frames lacked enough continuous ball observations. Train one with scripts/train_trajectory_predictor.py.")
+                st.info("No usable trajectory forecast is available. A local LSTM checkpoint must include its training FPS, the latest observations must match that cadence, and at least 20 continuous observations are required. Train or retrain with scripts/train_trajectory_predictor.py.")
             st.download_button(
                 "Download ball-trajectory observations",
                 result["ball_kinematics_csv"].read_bytes(),
