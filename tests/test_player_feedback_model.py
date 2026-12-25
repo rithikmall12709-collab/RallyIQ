@@ -75,11 +75,12 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
             self.assertEqual(len(prediction["predicted_ratings"]), 1)
             self.assertGreaterEqual(prediction["predicted_ratings"][0], 1.0)
             self.assertLessEqual(prediction["predicted_ratings"][0], 5.0)
-            self.assertIsNone(predict_private_coach_ratings(
-                "account-two",
-                [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
-                model_root=temp_dir,
-            ))
+            with self.assertRaises(ValueError):
+                predict_private_coach_ratings(
+                    "account-two",
+                    [{"shot_type": "groundstroke candidate", "candidate_confidence": 0.8}],
+                    model_root=temp_dir,
+                )
             self_track_predictions = predict_private_self_track_coach_ratings(
                 "account-one",
                 [
