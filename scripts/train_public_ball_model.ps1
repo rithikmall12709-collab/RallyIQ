@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 Write-Host "RallyIQ public-footage TrackNetV3 fine-tuning" -ForegroundColor Green
 Write-Host "This uses the MIT-licensed RacketVision reference implementation and dataset."
-Write-Host "Training requires substantial disk space and an NVIDIA GPU is strongly recommended."
+Write-Host "Training requires about 2 GB of tennis data, substantial disk space, and an NVIDIA GPU with a working driver."
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "Git is required. Install Git for Windows first."
