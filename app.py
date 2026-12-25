@@ -674,7 +674,15 @@ if result:
     metrics = st.columns(5)
     metrics[0].metric("Frames analyzed", f"{summary['analyzed_frames']:,}")
     metrics[1].metric("Players tracked", summary["players_tracked"])
-    metrics[2].metric("Ball detection rate", f"{summary['ball_detection_rate']:.0%}")
+    metrics[2].metric(
+        "Ball observation availability",
+        f"{summary['ball_detection_rate']:.0%}",
+        help=(
+            "Share of analyzed frames containing at least one ball candidate. "
+            "This is output availability, not precision, recall, or localization accuracy. "
+            "Actual accuracy requires frame-aligned ground-truth annotations."
+        ),
+    )
     image_speed = summary.get("median_image_speed_px_s")
     metrics[3].metric("Median image speed", "—" if image_speed is None else f"{image_speed:,.0f} px/s")
     metrics[4].metric("Shot candidates", summary["candidate_shot_events"])
@@ -719,7 +727,7 @@ if result:
     if summary.get("ball_sampling_warning"):
         st.warning(summary["ball_sampling_warning"])
     if summary["ball_detection_rate"] < 0.35:
-        st.warning("Ball detection was sparse. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
+        st.warning("Ball candidates were unavailable in many analyzed frames. Shot destinations and tactical scores may be unreliable; use a closer, sharper, higher-frame-rate recording.")
 
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
     with tab1:
