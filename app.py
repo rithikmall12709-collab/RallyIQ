@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import spearmanr
 
-from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
+from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
 from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
 
@@ -75,9 +75,39 @@ def delete_session_files(video_path: str, result_dir: str, result_state_key: str
         st.session_state["rallyiq_deletion_error"] = str(exc)
 
 
+def draw_court_markings(frame: np.ndarray, points) -> np.ndarray:
+    """Project standard singles-court markings onto the uploaded camera view."""
+    mapper = CourtMapper(points)
+    height, width = frame.shape[:2]
+    canvas = frame.copy()
+    lines = [
+        ((0.0, 0.0), (COURT_WIDTH_M, 0.0)),
+        ((0.0, COURT_LENGTH_M), (COURT_WIDTH_M, COURT_LENGTH_M)),
+        ((0.0, 0.0), (0.0, COURT_LENGTH_M)),
+        ((COURT_WIDTH_M, 0.0), (COURT_WIDTH_M, COURT_LENGTH_M)),
+        ((0.0, 6.40), (COURT_WIDTH_M, 6.40)),
+        ((0.0, COURT_LENGTH_M - 6.40), (COURT_WIDTH_M, COURT_LENGTH_M - 6.40)),
+        ((COURT_WIDTH_M / 2, 6.40), (COURT_WIDTH_M / 2, COURT_LENGTH_M - 6.40)),
+        ((0.0, NET_Y_M), (COURT_WIDTH_M, NET_Y_M)),
+    ]
+    for start, end in lines:
+        p1 = mapper.to_image(start)
+        p2 = mapper.to_image(end)
+        cv2.line(
+            canvas,
+            (int(round(p1[0])), int(round(p1[1]))),
+            (int(round(p2[0])), int(round(p2[1]))),
+            (95, 215, 155),
+            2,
+            cv2.LINE_AA,
+        )
+    corners = np.asarray(points, dtype=np.int32).reshape((-1, 1, 2))
+    cv2.polylines(canvas, [corners], True, (65, 235, 135), 3, cv2.LINE_AA)
+    return canvas
+
+
 def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
     fig = go.Figure()
-    # Singles-court outline, service lines, center service line, and net.
     court_lines = [
         ([0, COURT_WIDTH_M], [0, 0]),
         ([0, COURT_WIDTH_M], [COURT_LENGTH_M, COURT_LENGTH_M]),
@@ -86,10 +116,14 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
         ([0, COURT_WIDTH_M], [6.40, 6.40]),
         ([0, COURT_WIDTH_M], [COURT_LENGTH_M - 6.40, COURT_LENGTH_M - 6.40]),
         ([COURT_WIDTH_M / 2, COURT_WIDTH_M / 2], [6.40, COURT_LENGTH_M - 6.40]),
-        ([0, COURT_WIDTH_M], [COURT_LENGTH_M / 2, COURT_LENGTH_M / 2]),
+        ([0, COURT_WIDTH_M], [NET_Y_M, NET_Y_M]),
     ]
     for x, y in court_lines:
-        fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color="#202020", width=2), showlegend=False, hoverinfo="skip"))
+        fig.add_trace(go.Scatter(
+            x=x, y=y, mode="lines",
+            line=dict(color="#6c9b85", width=2),
+            showlegend=False, hoverinfo="skip",
+        ))
 
     if not tracks.empty:
         player_rows = tracks[tracks.object_type == "player"]
@@ -97,52 +131,38 @@ def court_figure(events: pd.DataFrame, tracks: pd.DataFrame):
             player_rows.groupby("track_id").size().sort_values(ascending=False).head(2).index
             if not player_rows.empty else []
         )
-        for index, track_id in enumerate(longest_player_ids, start=1):
+        player_colors = ["#70d6a5", "#78b7ee"]
+        for index, track_id in enumerate(longest_player_ids):
             subset = player_rows[player_rows.track_id == track_id]
-            fig.add_trace(
-                go.Scatter(
-                    x=subset.court_x,
-                    y=subset.court_y,
-                    mode="lines+markers",
-                    name=f"Player track {index}",
-                    marker=dict(size=5),
-                    line=dict(width=2),
-                    opacity=0.75,
-                )
-            )
-        ball_rows = tracks[(tracks.object_type == "ball") & (tracks.track_id == "ball")]
-        if not ball_rows.empty:
-            ball_rows = ball_rows.dropna(subset=["court_x", "court_y"])
-            fig.add_trace(
-                go.Scatter(
-                    x=ball_rows.court_x,
-                    y=ball_rows.court_y,
-                    mode="lines+markers",
-                    name="Ball trajectory (court-plane projection)",
-                    marker=dict(size=5),
-                    line=dict(width=2, color="#e9c46a"),
-                    opacity=0.85,
-                )
-            )
-    if not events.empty:
-        valid = events.dropna(subset=["target_x", "target_y"])
-        if not valid.empty:
-            fig.add_trace(
-                go.Scatter(
-                    x=valid.target_x,
-                    y=valid.target_y,
-                    mode="markers",
-                    name="Estimated shot targets",
-                    marker=dict(size=10, symbol="x", color="#d62728"),
-                    text=valid.event_id,
-                    hovertemplate="%{text}<br>x=%{x:.1f} m, y=%{y:.1f} m<extra></extra>",
-                )
-            )
+            fig.add_trace(go.Scatter(
+                x=subset.court_x, y=subset.court_y,
+                mode="lines+markers",
+                name=f"Player {index + 1}",
+                marker=dict(size=5, color=player_colors[index]),
+                line=dict(width=2, color=player_colors[index]),
+                opacity=0.9,
+            ))
+
     fig.update_layout(
-        height=650,
-        margin=dict(l=10, r=10, t=20, b=10),
-        xaxis=dict(range=[-0.5, COURT_WIDTH_M + 0.5], title="Court width (m)", scaleanchor="y", scaleratio=1),
-        yaxis=dict(range=[-0.5, COURT_LENGTH_M + 0.5], title="Court length (m)"),
+        height=620,
+        margin=dict(l=12, r=12, t=20, b=12),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#0b201a",
+        font=dict(color="#d8ebe1"),
+        xaxis=dict(
+            range=[-0.5, COURT_WIDTH_M + 0.5],
+            title="Court width (m)",
+            scaleanchor="y",
+            scaleratio=1,
+            gridcolor="#18372d",
+            zeroline=False,
+        ),
+        yaxis=dict(
+            range=[-0.5, COURT_LENGTH_M + 0.5],
+            title="Court length (m)",
+            gridcolor="#18372d",
+            zeroline=False,
+        ),
         legend=dict(orientation="h", y=1.02),
     )
     return fig
@@ -259,9 +279,7 @@ except Exception as exc:
     calibration_ok = False
     st.error(f"Court geometry is invalid: {exc}")
 
-marked = preview_frame.copy()
-polygon = np.asarray(points, dtype=np.int32).reshape((-1, 1, 2))
-cv2.polylines(marked, [polygon], True, (65, 235, 135), 4)
+marked = draw_court_markings(preview_frame, points)
 for point_index, (px, py) in enumerate(points, start=1):
     cv2.circle(marked, (int(px), int(py)), 7, (0, 180, 255), -1)
     cv2.putText(marked, str(point_index), (int(px) + 8, int(py) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 3, cv2.LINE_AA)
