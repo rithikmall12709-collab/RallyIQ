@@ -12,6 +12,7 @@ from rallyiq.storage import (
     list_event_reviews,
     list_matches,
     get_player_track_choice,
+    get_player_training_rows,
     player_feedback_summary,
     player_history,
     profile_summary,
@@ -226,6 +227,31 @@ class AccountStorageTests(unittest.TestCase):
         exported = export_user_data(account["user_id"], self.db_path)
         self.assertEqual(len(exported["matches"]), 101)
 
+
+    def test_player_training_rows_only_include_self_hit_confirmed_rated_events(self):
+        account = create_user("player_training_rows", "player-training-password-123", self.db_path)
+        events = [
+            {"event_id": "S1", "hitter_id": 1, "shot_type": "groundstroke candidate", "candidate_confidence": 0.82, "contact_distance_ratio": 0.4, "hitter_x": 2.0, "hitter_y": 3.0, "opponent_x": 5.0, "opponent_y": 18.0},
+            {"event_id": "S2", "hitter_id": 2, "shot_type": "serve candidate", "candidate_confidence": 0.7},
+            {"event_id": "S3", "hitter_id": 1, "shot_type": "volley candidate", "candidate_confidence": 0.6},
+        ]
+        save_match(
+            account["user_id"], "training-match", "training.mp4",
+            {"player_movement": [{"track_id": "player_1", "distance_m": 50.0}]},
+            events, [], self.db_path,
+        )
+        save_player_track(account["user_id"], "training-match", "player_1", self.db_path)
+        save_event_reviews(account["user_id"], "training-match", [
+            {"event_id": "S1", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "forehand", "coach_rating": 4},
+            {"event_id": "S2", "reviewed": True, "contact_confirmed": True, "corrected_shot_type": "serve", "coach_rating": 5},
+            {"event_id": "S3", "reviewed": True, "contact_confirmed": False, "corrected_shot_type": "not a contact", "coach_rating": 1},
+        ], self.db_path)
+        rows = get_player_training_rows(account["user_id"], self.db_path)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["event_id"], "S1")
+        self.assertEqual(rows[0]["corrected_shot_type"], "forehand")
+        self.assertEqual(rows[0]["coach_rating"], 4.0)
+        self.assertEqual(rows[0]["candidate_shot_type"], "groundstroke candidate")
 
 if __name__ == "__main__":
     unittest.main()
