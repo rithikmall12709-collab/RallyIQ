@@ -98,6 +98,74 @@ class PipelineIntegrationTests(unittest.TestCase):
                     )
         fake_capture.release.assert_called_once()
 
+    def test_metadata_free_yolo_pipeline_reports_decoded_source_frame_count(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            video_path = root / "metadata_free_match.mp4"
+            output_dir = root / "results"
+            width, height, source_fps, seconds = 320, 240, 30, 5
+
+            writer = cv2.VideoWriter(
+                str(video_path),
+                cv2.VideoWriter_fourcc(*"mp4v"),
+                source_fps,
+                (width, height),
+            )
+            self.assertTrue(writer.isOpened())
+            for frame_index in range(source_fps * seconds):
+                frame = np.zeros((height, width, 3), dtype=np.uint8)
+                cv2.rectangle(frame, (40, 20), (280, 220), (40, 120, 40), 2)
+                cv2.line(frame, (160, 20), (160, 220), (220, 220, 220), 1)
+                cv2.putText(
+                    frame, str(frame_index), (8, 18),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1,
+                )
+                writer.write(frame)
+            writer.release()
+
+            real_video_capture = cv2.VideoCapture
+
+            class CaptureWithoutFrameCount:
+                def __init__(self, path):
+                    self.capture = real_video_capture(path)
+
+                def isOpened(self):
+                    return self.capture.isOpened()
+
+                def get(self, prop):
+                    if prop == cv2.CAP_PROP_FRAME_COUNT:
+                        return 0.0
+                    return self.capture.get(prop)
+
+                def read(self):
+                    return self.capture.read()
+
+                def release(self):
+                    return self.capture.release()
+
+            progress = []
+            court_points = [(40, 220), (280, 220), (240, 20), (80, 20)]
+            with (
+                patch("rallyiq.pipeline.cv2.VideoCapture", CaptureWithoutFrameCount),
+                patch("rallyiq.pipeline.YoloDetector", FakeDetector),
+            ):
+                result = run_analysis(
+                    video_path=video_path,
+                    court_points=court_points,
+                    output_dir=output_dir,
+                    sample_fps=4.0,
+                    confidence=0.12,
+                    device="cpu",
+                    progress_callback=lambda fraction, count: progress.append((fraction, count)),
+                )
+
+            self.assertEqual(result["summary"]["source_frames"], source_fps * seconds)
+            self.assertEqual(result["summary"]["analyzed_frames"], 20)
+            self.assertFalse(result["summary"]["tracknet_inference"]["enabled"])
+            self.assertGreater(progress[-1][1], 0)
+            self.assertEqual(progress[-1][0], 1.0)
+            self.assertTrue(all(0.0 <= fraction <= 1.0 for fraction, _ in progress))
+
     def test_pipeline_writes_video_and_structured_exports(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

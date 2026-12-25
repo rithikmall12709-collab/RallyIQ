@@ -319,12 +319,23 @@ def run_analysis(
             writer.write(_draw_overlay(frame, player_state, latest_ball_state, court_pixels, trail, pose_state))
             analyzed += 1
             if progress_callback is not None and analyzed % 3 == 0:
-                source_fraction = min(1.0, frame_index / total_frames) if total_frames else 0.0
+                if total_frames > 0:
+                    source_fraction = min(1.0, frame_index / total_frames)
+                else:
+                    # The public app caps clips at 45 seconds. Use that known
+                    # ceiling as a monotonic progress estimate when containers
+                    # omit frame-count metadata; the final callback still emits 1.0.
+                    source_fraction = min(0.95, frame_index / max(1.0, source_fps * 45.0))
                 fraction = 0.5 + 0.5 * source_fraction if tracknet is not None else source_fraction
                 progress_callback(fraction, analyzed)
     finally:
         cap.release()
         writer.release()
+
+    # With no TrackNet pre-pass, the main decode loop is the source of truth
+    # for clips whose container did not report CAP_PROP_FRAME_COUNT.
+    if total_frames <= 0:
+        total_frames = frame_index
 
     if not frames:
         raise RuntimeError("No frames were analyzed. Check the source video and frame rate.")
