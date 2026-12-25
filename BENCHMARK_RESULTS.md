@@ -24,11 +24,15 @@ The comparison uses the same 8-second, 1920×1080, 25 FPS source-video segment f
 
 TrackNetV3 delivered about 2.17× the F1 and 3.28× the recall on this sample. YOLO's mean error among matched detections was slightly lower (by 0.785 px), while TrackNet found many more annotated ball observations. These are small-sample results from one video segment; multiple matches, camera angles, and lighting conditions are still required before drawing general conclusions.
 
-### TrackNet throughput baseline
+### TrackNet throughput: original vs. sampled inference
 
-The initial unoptimized TrackNet adapter processed 200 decoded source frames in 389.422 seconds on the GitHub-hosted CPU runner: **0.51 source frames/second**. The video itself was captured at 25 FPS. This is inference throughput, not capture FPS and not real-time performance. It is too slow for practical full-match CPU analysis. A separate optimization pass (channels-last layout, controlled CPU threads, and CUDA mixed precision where available) is being evaluated against this baseline.
+The original unoptimized adapter evaluated every decoded source frame: 200 model predictions took 389.422 seconds on the GitHub-hosted CPU runner (**0.51 predictions/second**). The source video was captured at 25 FPS.
 
-The first measured run used batches of four consecutive-frame windows. Throughput can differ substantially on a local CUDA GPU; a local GPU result has not yet been measured.
+The updated pipeline retains all 200 frames for temporal context but evaluates TrackNet only at the 50 timestamps selected for 6.25 FPS analysis. It processed those 50 model predictions in 75.054 seconds (**0.67 predictions/second**). This reduced model calls by 75% and the measured TrackNet pre-pass time by **5.19×** on the same clip. The updated run used channels-last memory layout and a four-thread CPU cap. CUDA mixed precision was off because the runner had no GPU.
+
+The TrackNet run returned a candidate on all 50 selected analysis frames (100% output availability). This is not an accuracy measure: the labeled evaluation still reports 74.2% precision, 74.2% recall, and 8 false positives.
+
+At 0.67 predictions/second, the CPU run remains about 9.3× slower than the selected 6.25 FPS observation cadence. It is not real-time. This measurement is specific to the GitHub-hosted CPU runner and one short clip; local GPU throughput has not been measured.
 
 ## Court registration diagnostic
 
@@ -40,7 +44,7 @@ The reference corners are manually estimated and are **not official court-keypoi
 
 ## What this does and does not establish
 
-- TrackNetV3 is the stronger ball-localization candidate on this one labeled clip.
+- TrackNetV3 is the stronger ball-localization candidate on this one labeled clip and the selected-timestamp inference path reduced model calls by 75%.
 - The initial TrackNet implementation is not yet fast enough for full-match CPU processing.
 - The court detector remains an assistive starting point, not validated automatic calibration.
 - These results do not validate mph, spin RPM, 3D flight, bounce labels, shot classification, or tactical scores.
