@@ -76,13 +76,16 @@ def build_court_keypoint_model(pretrained: bool = False):
                 nn.ConvTranspose2d(64, 32, 4, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(32),
                 nn.ReLU(inplace=True),
-                nn.Conv2d(32, 14, 1),
+                nn.ConvTranspose2d(32, 16, 4, stride=2, padding=1, bias=False),
+                nn.BatchNorm2d(16),
+                nn.ReLU(inplace=True),
+                nn.Conv2d(16, 14, 1),
             )
 
         def forward(self, images):
             features = self.backbone(images)
             heatmaps = self.decoder(features)
-            heatmaps = F.interpolate(heatmaps, size=(90, 160), mode="bilinear", align_corners=False)
+            heatmaps = F.interpolate(heatmaps, size=(180, 320), mode="bilinear", align_corners=False)
             return torch.sigmoid(heatmaps)
 
     return CourtHeatmapNet()
@@ -123,6 +126,7 @@ class CourtKeypointDetector:
         keypoints = []
         confidences = []
         height, width = frame.shape[:2]
+        map_height, map_width = heatmaps.shape[-2:]
         for heatmap in heatmaps:
             flat_index = int(np.argmax(heatmap))
             y, x = np.unravel_index(flat_index, heatmap.shape)
@@ -136,6 +140,6 @@ class CourtKeypointDetector:
                 yy, xx = np.mgrid[y0:y1, x0:x1]
                 x = float((xx * patch).sum() / mass)
                 y = float((yy * patch).sum() / mass)
-            keypoints.append((x * width / 160.0, y * height / 90.0))
+            keypoints.append((x * width / map_width, y * height / map_height))
             confidences.append(float(heatmap.max()))
         return np.asarray(keypoints, dtype=np.float32), np.asarray(confidences, dtype=np.float32)
