@@ -87,7 +87,7 @@ Private models are not shared across users, and coach labels are not used to ret
 
 The uploaded-video pipeline performs an offline first pass with TrackNetV3, batching four consecutive-frame windows per model forward pass. It then reopens the video for sampled player detection, optional pose, track construction, and annotated replay generation. This keeps ball observations at source-frame rate without issuing one expensive TrackNet forward pass per decoded frame.
 
-The experimental local webcam monitor remains sequential: each current frame is evaluated from the preceding four frames. This minimizes live latency and avoids waiting for a batch to fill. For a CPU-only machine, expect the offline TrackNet pass to be slower than YOLO at the same video duration; a CUDA device is recommended for longer clips.
+The experimental local webcam monitor remains sequential: each current frame is evaluated from the preceding four frames. This minimizes live latency and avoids waiting for a batch to fill. For a CPU-only machine, expect the offline TrackNet pass to be slower than YOLO at the same video duration; a CUDA device is recommended for longer clips. TrackNet uses channels-last tensor layout; CUDA runs use FP16 autocast. CPU inference caps Torch intra-op threads at four by default (or the machine's reported CPU count if lower). Set `RALLYIQ_TRACKNET_CPU_THREADS=2` (or another positive integer) before launching RallyIQ to tune this on a CPU host.
 
 ## Court detection
 
