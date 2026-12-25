@@ -137,9 +137,20 @@ def _baseline_geometry_metrics(outer: np.ndarray, width: int, height: int) -> di
         and bool(np.all(points[:, 1] >= -0.05 * height))
         and bool(np.all(points[:, 1] <= 1.05 * height))
     )
+    center_x = float(np.mean(points[:, 0]))
+    center_offset_ratio = abs(center_x - width / 2.0) / float(width)
     valid_axis_ratio = 0.10 <= side_to_baseline_ratio <= 2.50
     valid_baseline_ratio = baseline_width_ratio <= 3.5
-    plausible = valid_axis_ratio and valid_baseline_ratio and inside_margin
+    # This detector targets fixed baseline-camera footage. A very off-center
+    # quadrilateral is more likely to be an arena boundary or adjacent court.
+    # Off-center real courts remain available through manual calibration.
+    centered_enough = center_offset_ratio <= 0.18
+    plausible = (
+        valid_axis_ratio
+        and valid_baseline_ratio
+        and inside_margin
+        and centered_enough
+    )
     reasons = []
     if not valid_axis_ratio:
         reasons.append("long-axis to baseline-width ratio is implausible")
@@ -147,11 +158,15 @@ def _baseline_geometry_metrics(outer: np.ndarray, width: int, height: int) -> di
         reasons.append("near/far baseline width ratio is implausible")
     if not inside_margin:
         reasons.append("one or more court corners lie outside the visible frame")
+    if not centered_enough:
+        reasons.append("court quadrilateral is too far from the image center for a baseline-camera view")
     return {
         "plausible": bool(plausible),
         "side_to_baseline_ratio": float(side_to_baseline_ratio),
         "baseline_width_ratio": float(baseline_width_ratio),
+        "center_offset_ratio": float(center_offset_ratio),
         "inside_frame_margin": inside_margin,
+        "centered_enough": bool(centered_enough),
         "reason": "; ".join(reasons) if reasons else None,
     }
 
@@ -330,6 +345,7 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
             "court_area_ratio": round(float(area_ratio), 4),
             "side_to_baseline_ratio": round(float(side_to_baseline_ratio), 4),
             "baseline_width_ratio": round(float(baseline_width_ratio), 4),
+            "center_offset_ratio": round(float(geometry["center_offset_ratio"]), 4),
             "geometry_plausible": bool(geometry["plausible"]),
             "candidate_score_uncalibrated": round(candidate_score_uncalibrated, 4),
             "baseline_groups_considered": int(baseline_groups_considered),
