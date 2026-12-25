@@ -74,6 +74,15 @@ python scripts/evaluate_trajectory_predictor.py --data-dir data/racketvision --c
 
 This reports test ADE/FDE on a 1920×1080 reference canvas for both the LSTM and constant-velocity baseline. Do not use the test result to tune hyperparameters; keep the checkpoint, dataset revision, and metric output together for reproducibility.
 
+## Train a private coach-rating model for one player account
+
+The Streamlit **Movement** tab exposes an optional account-specific Random Forest. It is trained only from that account's reviewed events that are explicitly marked as confirmed contacts, include a 1–5 coach rating and corrected stroke type, and have a hitter ID matching the player's own selected track in that match.
+
+The UI unlocks training after at least 30 eligible events across 3 different matches. Training holds out entire matches with a group split and compares the model's mean absolute error (MAE) against a constant-mean rating baseline. RallyIQ saves the artifact only when the model beats that baseline. This predicts the coach's historical rating tendency, not objective shot quality, and does not affect the tactical decision-score gate.
+
+Training is user-triggered, never automatic. The artifact is stored under `models/users/<user-hash>/coach_feedback_rating.joblib` by default; set `RALLYIQ_PERSONAL_MODEL_DIR` to a protected persistent directory for hosted deployment. The account sidebar can download the current user's artifact; the Movement tab can delete just that artifact while retaining labels and match history. Account deletion removes the artifact directory as well.
+
+Private models are not shared across users, and coach labels are not used to retrain the shared YOLO or TrackNet vision models. Keep `RALLYIQ_DB_PATH` and `RALLYIQ_PERSONAL_MODEL_DIR` on persistent, access-controlled storage if the app is hosted.
 ## Inference modes and performance
 
 The uploaded-video pipeline performs an offline first pass with TrackNetV3, batching four consecutive-frame windows per model forward pass. It then reopens the video for sampled player detection, optional pose, track construction, and annotated replay generation. This keeps ball observations at source-frame rate without issuing one expensive TrackNet forward pass per decoded frame.
