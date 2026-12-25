@@ -196,6 +196,8 @@ def run_analysis(
                 batch_size=4,
                 progress_callback=progress_callback,
                 target_frame_indices=tracknet_target_frames,
+                target_sample_fps=sample_fps if tracknet_target_frames is None else None,
+                source_fps=source_fps if tracknet_target_frames is None else None,
             )
             tracknet_inference_seconds = time.perf_counter() - tracknet_started
         else:
@@ -375,6 +377,11 @@ def run_analysis(
         except Exception as exc:
             trajectory_model_error = str(exc)
 
+    tracknet_processed_indices = (
+        list(getattr(tracknet, "last_inference_frame_indices", []))
+        if tracknet is not None else []
+    )
+    tracknet_processed_count = len(tracknet_processed_indices)
     player_ids = {
         player_id
         for frame in frames
@@ -405,29 +412,21 @@ def run_analysis(
         "ball_model": "RacketVision TrackNetV3" if tracknet is not None else "YOLO COCO sports-ball fallback",
         "tracknet_inference": {
             "enabled": tracknet is not None,
-            "source_frames_processed": (
-                sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
-                if tracknet is not None and tracknet_target_frames is not None
-                else (len(tracknet_predictions) if tracknet is not None else 0)
-            ),
+            "source_frames_processed": tracknet_processed_count,
             "source_frames_total": len(tracknet_predictions) if tracknet is not None else frame_index,
             "inference_sampling_fps": sample_fps if tracknet is not None else None,
+            "frame_selection_mode": (
+                "precomputed_indices" if tracknet is not None and tracknet_target_frames is not None
+                else ("timestamp_stream" if tracknet is not None else None)
+            ),
             "source_frame_coverage_pct": (
-                round(
-                    100.0 * sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
-                    / max(1, len(tracknet_predictions)),
-                    1,
-                )
-                if tracknet is not None and tracknet_target_frames is not None and tracknet_predictions
-                else (100.0 if tracknet is not None and tracknet_predictions else 0.0)
+                round(100.0 * tracknet_processed_count / max(1, len(tracknet_predictions)), 1)
+                if tracknet is not None and tracknet_predictions else 0.0
             ),
             "elapsed_seconds": round(float(tracknet_inference_seconds), 3),
             "throughput_fps": (
                 round(
-                    (
-                        sum(index < len(tracknet_predictions) for index in tracknet_target_frames)
-                        if tracknet_target_frames is not None else len(tracknet_predictions)
-                    ) / tracknet_inference_seconds,
+                    tracknet_processed_count / tracknet_inference_seconds,
                     2,
                 )
                 if tracknet is not None and tracknet_inference_seconds > 0 else None
