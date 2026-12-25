@@ -27,5 +27,73 @@ class TrackNetWindowTests(unittest.TestCase):
         self.assertFalse(any(frame is current for frame in window))
 
 
+    def test_resized_batch_maps_heatmaps_to_original_video_coordinates(self):
+        from contextlib import nullcontext
+
+        class FakeTensor:
+            def __init__(self, array):
+                self.array = np.asarray(array)
+
+            def to(self, _device):
+                return self
+
+            def __getitem__(self, item):
+                return FakeTensor(self.array[item])
+
+            def detach(self):
+                return self
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self.array
+
+        class FakeTorch:
+            @staticmethod
+            def from_numpy(array):
+                return FakeTensor(array)
+
+            @staticmethod
+            def inference_mode():
+                return nullcontext()
+
+        class FakeModel:
+            def __call__(self, tensor):
+                batch = tensor.array.shape[0]
+                heatmaps = np.zeros((batch, 1, 288, 512), dtype=np.float32)
+                for index in range(batch):
+                    x = 40 + index * 30
+                    heatmaps[index, 0, 80:90, x:x + 10] = 0.9
+                return FakeTensor(heatmaps)
+
+        from rallyiq.tracknet import TrackNetBallDetector
+
+        detector = TrackNetBallDetector.__new__(TrackNetBallDetector)
+        detector.torch = FakeTorch
+        detector.device = "cpu"
+        detector.model = FakeModel()
+        detector.width = 512
+        detector.height = 288
+        detector.sequence = 4
+        detector.threshold = 0.5
+
+        frame = np.zeros((288, 512, 3), dtype=np.uint8)
+        windows = [[frame, frame, frame, frame] for _ in range(3)]
+        predictions = detector._predict_resized_batch(
+            windows,
+            np.zeros((288, 512, 3), dtype=np.uint8),
+            output_width=1920,
+            output_height=1080,
+        )
+        self.assertEqual(len(predictions), 3)
+        self.assertAlmostEqual(predictions[0][0], 45 * 3.75, places=4)
+        self.assertAlmostEqual(predictions[1][0], 75 * 3.75, places=4)
+        self.assertAlmostEqual(predictions[2][0], 105 * 3.75, places=4)
+        self.assertAlmostEqual(predictions[0][1], 85 * 3.75, places=4)
+        self.assertAlmostEqual(predictions[0][2], 0.9, places=5)
+        self.assertAlmostEqual(predictions[0][3], 10 * 3.75, places=4)
+
+
 if __name__ == "__main__":
     unittest.main()
