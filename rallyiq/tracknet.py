@@ -98,12 +98,20 @@ class TrackNetBallDetector:
         self.model = TrackNet()
         try:
             from mmengine.logging.history_buffer import HistoryBuffer
+            import numpy as np
+            from numpy.core.multiarray import _reconstruct, scalar
         except ImportError as exc:
-            raise RuntimeError("The official RacketVision checkpoint stores MMEngine HistoryBuffer metadata. Install mmengine>=0.10.7 to load it safely.") from exc
-        # Allowlist only the known metadata class and retain weights_only=True.
-        # Do not fall back to unrestricted pickle loading.
+            raise RuntimeError("The official RacketVision checkpoint needs MMEngine metadata support. Install mmengine>=0.10.7 to load it safely.") from exc
+        # RacketVision stores a small amount of NumPy metadata alongside its
+        # tensors. Allowlist only these known data containers/functions while
+        # retaining PyTorch weights_only=True.
+        safe_types = [HistoryBuffer, np.ndarray, np.dtype, _reconstruct, scalar]
+        for dtype_name in ("Float64DType", "Float32DType", "Int64DType", "Int32DType", "UInt8DType"):
+            dtype_type = getattr(getattr(np, "dtypes", object()), dtype_name, None)
+            if dtype_type is not None:
+                safe_types.append(dtype_type)
         try:
-            with torch.serialization.safe_globals([HistoryBuffer]):
+            with torch.serialization.safe_globals(safe_types):
                 checkpoint_data = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
         except TypeError as exc:
             raise RuntimeError("This PyTorch version does not support safe weights-only checkpoint loading. Upgrade PyTorch before using TrackNetV3.") from exc
