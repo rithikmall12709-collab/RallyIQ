@@ -249,9 +249,10 @@ default_points = [
 ]
 if court_detection is not None:
     points = [(float(x), float(y)) for x, y in court_detection.points]
-    confidence_label = "strong line evidence" if court_detection.confidence >= 0.58 else "moderate line evidence" if court_detection.confidence >= 0.38 else "weak line evidence"
+    score_label = "model keypoint score (uncalibrated)" if court_detection.method.startswith("ResNet-18") else "line-evidence score (uncalibrated)"
+    confidence_label = "strong registration evidence" if court_detection.confidence >= 0.58 else "moderate registration evidence" if court_detection.confidence >= 0.38 else "weak registration evidence"
     if court_detection.confidence >= 0.58:
-        st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} line-evidence score")
+        st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} {score_label}")
     elif court_detection.confidence >= 0.38:
         st.warning(f"Court detected, but verify the green outline · {court_detection.confidence:.0%} line-evidence score")
     else:
@@ -384,7 +385,7 @@ if result:
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Court map", "Ball trajectory", "Movement & pose", "Shot events", "Video replay", "Coach review"])
     with tab1:
         st.plotly_chart(court_figure(result["events"], result["tracks"]), width="stretch")
-        st.caption(f"The court map displays the two longest player-track segments and the ball's court-plane projection. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
+        st.caption(f"The court map shows the two longest player-foot tracks. Ball flight is shown separately in the image-space trajectory view. {summary.get('retained_person_detections', 0):,} of {summary.get('raw_person_detections', 0):,} raw person detections were retained. Track IDs may fragment after occlusions.")
     with tab2:
         kinematics = result["ball_kinematics"]
         usable = kinematics.dropna(subset=["smoothed_x", "smoothed_y"]).copy() if not kinematics.empty else kinematics
