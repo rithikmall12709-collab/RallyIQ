@@ -361,3 +361,73 @@ def profile_summary(user_id: str, db_path: str | Path | None = None):
         "median_self_coverage_area_m2": statistics.median(coverages) if coverages else None,
         "history_is_private_to_user_id": user_id,
     }
+
+
+def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
+    """Summarize coach-reviewed events only when the hitter matches self-track assignment."""
+    initialize_database(db_path)
+    with _connection(db_path) as connection:
+        rows = connection.execute(
+            """
+            SELECT m.match_key, m.self_track_id, m.events_json,
+                   r.event_id, r.reviewed, r.contact_confirmed,
+                   r.corrected_shot_type, r.coach_rating, r.point_winner_id
+            FROM matches AS m
+            JOIN event_reviews AS r
+              ON r.user_id = m.user_id AND r.match_key = m.match_key
+            WHERE m.user_id = ? AND m.self_track_id IS NOT NULL AND r.reviewed = 1
+            """,
+            (user_id,),
+        ).fetchall()
+    import statistics
+    by_type = {}
+    candidates_reviewed = 0
+    confirmed = 0
+    point_results = {}
+    for row in rows:
+        track_text = str(row["self_track_id"] or "")
+        if not track_text.startswith("player_"):
+            continue
+        try:
+            self_track_id = int(track_text.split("_", 1)[1])
+        except (ValueError, IndexError):
+            continue
+        events = json.loads(row["events_json"])
+        event = next((item for item in events if item.get("event_id") == row["event_id"]), None)
+        if event is None or int(event.get("hitter_id", -1)) != self_track_id:
+            continue
+        candidates_reviewed += 1
+        if not row["contact_confirmed"]:
+            continue
+        corrected = str(row["corrected_shot_type"] or "unclassified").strip().lower()
+        if corrected in {"", "unclassified", "not a contact", "unclear"}:
+            continue
+        confirmed += 1
+        entry = by_type.setdefault(corrected, {"shot_type": corrected, "count": 0, "ratings": []})
+        entry["count"] += 1
+        if row["coach_rating"] is not None:
+            entry["ratings"].append(float(row["coach_rating"]))
+        winner = row["point_winner_id"]
+        point_id = event.get("point_id")
+        if winner is not None and point_id:
+            key = (row["match_key"], str(point_id))
+            point_results[key] = int(winner) == self_track_id
+    shot_summary = []
+    for entry in by_type.values():
+        ratings = entry.pop("ratings")
+        shot_summary.append({
+            **entry,
+            "coach_rating_count": len(ratings),
+            "mean_coach_rating": round(statistics.mean(ratings), 2) if ratings else None,
+        })
+    shot_summary.sort(key=lambda item: (-item["count"], item["shot_type"]))
+    known_points = list(point_results.values())
+    return {
+        "reviewed_candidate_events": candidates_reviewed,
+        "confirmed_and_classified_events": confirmed,
+        "contact_confirmation_rate": round(confirmed / candidates_reviewed, 3) if candidates_reviewed else None,
+        "shot_type_summary": shot_summary,
+        "known_points": len(known_points),
+        "point_win_rate": round(sum(known_points) / len(known_points), 3) if known_points else None,
+        "scope": "only account-owned matches and explicitly selected self-player tracks",
+    }
