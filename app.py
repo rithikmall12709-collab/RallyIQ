@@ -541,11 +541,11 @@ else:
     auto_points = [(float(x), float(y)) for x, y in default_points]
     st.warning("Automatic court detection did not find a reliable quadrilateral. Place all four handles manually.")
 
-# Store a separate calibration for each selected preview frame. Moving the
-# preview slider starts from the video-level automatic estimate again.
+# Keep one calibration for the uploaded video. Changing the preview timestamp
+# should not discard careful manual corner placement on a fixed camera.
 preview_token = int(round(preview_second * 10))
-court_points_key = f"rallyiq_court_points_{session_key}_{preview_token}"
-court_editor_revision_key = f"rallyiq_court_editor_revision_{session_key}_{preview_token}"
+court_points_key = f"rallyiq_court_points_{session_key}"
+court_editor_revision_key = f"rallyiq_court_editor_revision_{session_key}"
 if court_editor_revision_key not in st.session_state:
     st.session_state[court_editor_revision_key] = 0
 if court_points_key not in st.session_state:
@@ -623,7 +623,7 @@ canvas_result = st_canvas(
     fill_color="#FFFFFF",
     update_streamlit=True,
     initial_drawing=editor_drawing,
-    key=f"court_drag_editor_{session_key}_{preview_token}_{st.session_state[court_editor_revision_key]}",
+    key=f"court_drag_editor_{session_key}_{st.session_state[court_editor_revision_key]}",
     max_display_height=780,
 )
 dragged_points = extract_court_editor_points(
@@ -704,7 +704,7 @@ else:
         except Exception as exc:
             st.error(f"Could not download TrackNetV3: {exc}")
 
-st.subheader("2. Run analysis")
+st.subheader("3. Run analysis")
 c1, c2, c3 = st.columns(3)
 with c1:
     sample_fps = st.select_slider(

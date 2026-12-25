@@ -64,7 +64,7 @@ def build_court_editor_drawing(
                 "height": radius * 2.0,
                 "radius": float(radius),
                 "startAngle": 0.0,
-                "endAngle": 6.283185307179586,
+                "endAngle": 360.0,
                 "fill": color,
                 "stroke": "#FFFFFF",
                 "strokeWidth": 3.0,
