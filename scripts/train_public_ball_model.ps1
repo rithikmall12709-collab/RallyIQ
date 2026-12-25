@@ -37,7 +37,7 @@ conda run -n rallyiq-racketvision python (Join-Path $thirdParty "source\download
 
 $preprocess = Join-Path $thirdParty "source\DataPreprocess"
 conda run -n rallyiq-racketvision python (Join-Path $preprocess "extract_frames.py") --data_root $dataDir --sports tennis
-conda run -n rallyiq-racketvision python (Join-Path $preprocess "create_median.py") --data_root $dataDir --sport tennis
+conda run -n rallyiq-racketvision python (Join-Path $preprocess "create_median.py") --data_root $dataDir --sports tennis
 
 $ballTrack = Join-Path $thirdParty "source\BallTrack"
 $config = Join-Path $ballTrack "configs\tracknetv3_rallyiq_tennis.py"
