@@ -38,7 +38,7 @@ This static portfolio page is separate from the Streamlit app. The Streamlit app
 
 RallyIQ loads PyTorch/Ultralytics and decodes video on the server. Use short clips and CPU/4 FPS for the public demo. Streamlit Community Cloud resource limits are shared and can change; resource exhaustion may cause the app to slow down or stop responding. See https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app.
 
-Hosted uploads are processed on the host and written to temporary storage. The current app provides a manual control to delete the active session's upload and generated analysis files; it does **not** run a background or age-based cleanup service. Streamlit Community Cloud may discard ephemeral files when the app restarts, but that is not a guaranteed deletion schedule. Do not upload private footage or recordings without permission, and do not use this prototype for confidential footage.
+Hosted uploads are processed on the host and written to temporary storage. The app provides a manual control to delete the active session's upload and generated analysis files. When a new Streamlit session starts, it also makes a best-effort pass to remove top-level temporary upload/result entries older than 24 hours. This is **not** a background cleanup service or a guaranteed deletion schedule; a long-lived session may retain its files until another session starts or the user deletes them manually. Streamlit Community Cloud may also discard ephemeral files on restart. Do not upload private footage or recordings without permission, and do not use this prototype for confidential footage.
 
 ## If deployment fails
 

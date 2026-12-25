@@ -18,6 +18,7 @@ from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, CourtMapper
 from rallyiq.court_detection import detect_court_in_video
 from rallyiq.pipeline import run_analysis
 from rallyiq.video_quality import assess_video_quality
+from rallyiq.tempfiles import cleanup_stale_temp_files
 from rallyiq.storage import (
     authenticate_user,
     delete_user,
@@ -108,6 +109,15 @@ def model_file_fingerprint(path: str | Path) -> dict | None:
 TEMP_ROOT = Path(tempfile.gettempdir())
 UPLOAD_ROOT = TEMP_ROOT / "rallyiq_uploads"
 RESULT_ROOT = TEMP_ROOT / "rallyiq_results"
+
+# Best-effort cleanup runs once per Streamlit session, not in a background job.
+if not st.session_state.get("rallyiq_stale_file_cleanup_done"):
+    cleanup_report = cleanup_stale_temp_files(
+        (UPLOAD_ROOT, RESULT_ROOT),
+        max_age_seconds=24 * 60 * 60,
+    )
+    st.session_state["rallyiq_stale_file_cleanup_done"] = True
+    st.session_state["rallyiq_stale_file_cleanup_report"] = cleanup_report
 
 
 def delete_session_files(
