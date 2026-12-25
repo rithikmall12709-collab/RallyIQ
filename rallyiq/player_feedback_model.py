@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import tempfile
 from pathlib import Path
 
 import joblib
@@ -205,7 +206,20 @@ def train_private_feedback_model(
             "scope": "private to one account; no cross-user data",
         },
     }
-    joblib.dump(bundle, output_path)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix="rallyiq-private-model-",
+            suffix=".joblib.tmp",
+            dir=output_path.parent,
+            delete=False,
+        ) as temporary:
+            temp_path = Path(temporary.name)
+        joblib.dump(bundle, temp_path)
+        os.replace(temp_path, output_path)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
     return {
         "status": "saved",
         "path": str(output_path),
