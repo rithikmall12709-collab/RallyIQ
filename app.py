@@ -785,10 +785,17 @@ if result:
                         training_outcome = train_private_feedback_model(user_id)
                     st.session_state[training_result_key] = training_outcome
                     st.rerun()
-                private_model = load_private_feedback_model(user_id)
+                private_model_error = None
+                try:
+                    private_model = load_private_feedback_model(user_id)
+                except Exception as exc:
+                    private_model = None
+                    private_model_error = str(exc)
                 if private_model:
                     model_metrics = private_model["metadata"]["metrics"]
                     st.caption(f"Active private model · {model_metrics['examples']} examples from {model_metrics['matches']} matches · MAE {model_metrics['mae']:.2f}. Predictions are coach-rating estimates, not calibrated performance scores.")
+                elif private_model_error:
+                    st.error(f"Your private model could not be loaded: {private_model_error}. A new model can replace it after a successful training run.")
                 else:
                     st.caption("Training unlocks after 30 coach-rated, confirmed self-hit events across at least 3 matches.")
                 if not historical:
@@ -872,17 +879,26 @@ if result:
             review = events[["event_id", "timestamp_s", "hitter_id", "shot_type", "candidate_confidence", "decision_score"]].copy()
             review = review.rename(columns={"shot_type": "initial_shot_type", "decision_score": "heuristic_score"})
             private_rating_prediction = None
-            if user_id and load_private_feedback_model(user_id) is not None:
-                self_track_choice = get_player_track_choice(user_id, match_key)
-                if self_track_choice and str(self_track_choice).startswith("player_"): 
-                    self_track_number = int(str(self_track_choice).split("_", 1)[1])
-                    self_hit_events = events[events["hitter_id"] == self_track_number].copy()
-                    private_rating_prediction = predict_private_coach_ratings(user_id, self_hit_events)
-                    review["private_model_coach_rating_estimate"] = np.nan
-                    if private_rating_prediction:
-                        estimates = dict(zip(self_hit_events["event_id"], private_rating_prediction["predicted_ratings"]))
-                        review["private_model_coach_rating_estimate"] = review["event_id"].map(estimates)
-                        st.caption("Your private model estimates your historical coach-rating pattern only on events attributed to your selected player track. Opponent rows are blank. This is not a tactical-quality score and is not used in the match decision score.")
+            private_model_error = None
+            if user_id:
+                try:
+                    private_model = load_private_feedback_model(user_id)
+                except Exception as exc:
+                    private_model = None
+                    private_model_error = str(exc)
+                if private_model is not None:
+                    self_track_choice = get_player_track_choice(user_id, match_key)
+                    if self_track_choice and str(self_track_choice).startswith("player_"):
+                        self_track_number = int(str(self_track_choice).split("_", 1)[1])
+                        self_hit_events = events[events["hitter_id"] == self_track_number].copy()
+                        private_rating_prediction = predict_private_coach_ratings(user_id, self_hit_events)
+                        review["private_model_coach_rating_estimate"] = np.nan
+                        if private_rating_prediction:
+                            estimates = dict(zip(self_hit_events["event_id"], private_rating_prediction["predicted_ratings"]))
+                            review["private_model_coach_rating_estimate"] = review["event_id"].map(estimates)
+                            st.caption("Your private model estimates your historical coach-rating pattern only on events attributed to your selected player track. Opponent rows are blank. This is not a tactical-quality score and is not used in the match decision score.")
+                elif private_model_error:
+                    st.warning(f"Your private model could not be loaded: {private_model_error}. The original event review remains available.")
             review["reviewed"] = False
             review["contact_confirmed"] = False
             review["corrected_shot_type"] = "unclassified"
