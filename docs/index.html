@@ -96,7 +96,7 @@ ul{color:var(--muted);padding-left:20px}li{margin:8px 0}.foot{display:flex;justi
 <ul>
 <li>Public sample: RacketVision, <code>match100_000.mp4</code>.</li>
 <li>TrackNetV3 precision 0.7419, recall 0.7419, and median matched localization error 7.662 px.</li>
-<li>The initial CPU TrackNet throughput baseline was 0.51 source frames per second; it is not real-time and needs further profiling/optimization.</li>
+<li>Selected-timestamp TrackNet CPU runs ranged from 0.67 to 1.14 model predictions per second across GitHub-hosted runners; this remains below the 6.25 FPS analysis cadence and is not real-time.</li>
 <li>Automatic court registration remains assistive: the current geometry diagnostic had a large mismatch against a manually estimated reference quadrilateral.</li>
 <li>No RallyIQ-specific TrackNet fine-tuning, validated mph estimate, spin RPM model, or tactical-quality model is claimed.</li>
 </ul>
