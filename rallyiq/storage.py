@@ -382,7 +382,8 @@ def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
     import statistics
     by_type = {}
     candidates_reviewed = 0
-    confirmed = 0
+    contact_confirmed_count = 0
+    classified_confirmed_count = 0
     point_results = {}
     for row in rows:
         track_text = str(row["self_track_id"] or "")
@@ -399,10 +400,11 @@ def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
         candidates_reviewed += 1
         if not row["contact_confirmed"]:
             continue
+        contact_confirmed_count += 1
         corrected = str(row["corrected_shot_type"] or "unclassified").strip().lower()
         if corrected in {"", "unclassified", "not a contact", "unclear"}:
             continue
-        confirmed += 1
+        classified_confirmed_count += 1
         entry = by_type.setdefault(corrected, {"shot_type": corrected, "count": 0, "ratings": []})
         entry["count"] += 1
         if row["coach_rating"] is not None:
@@ -424,8 +426,9 @@ def player_feedback_summary(user_id: str, db_path: str | Path | None = None):
     known_points = list(point_results.values())
     return {
         "reviewed_candidate_events": candidates_reviewed,
-        "confirmed_and_classified_events": confirmed,
-        "contact_confirmation_rate": round(confirmed / candidates_reviewed, 3) if candidates_reviewed else None,
+        "contact_confirmed_events": contact_confirmed_count,
+        "confirmed_and_classified_events": classified_confirmed_count,
+        "contact_confirmation_rate": round(contact_confirmed_count / candidates_reviewed, 3) if candidates_reviewed else None,
         "shot_type_summary": shot_summary,
         "known_points": len(known_points),
         "point_win_rate": round(sum(known_points) / len(known_points), 3) if known_points else None,
