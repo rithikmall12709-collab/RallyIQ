@@ -1,8 +1,11 @@
+import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
+from rallyiq.player_feedback_model import personal_model_directory, personal_model_path
 from rallyiq.storage import (
     authenticate_user,
     create_user,
@@ -163,10 +166,18 @@ class AccountStorageTests(unittest.TestCase):
         self.assertFalse(exported["uploaded_videos_included"])
         self.assertNotIn("password_hash", exported["account"])
 
-    def test_account_deletion_cascades_to_match_history_and_reviews(self):
+    def test_account_deletion_cascades_to_match_history_reviews_and_private_model(self):
         account = create_user("player_delete", "delete-password-123", self.db_path)
         save_match(account["user_id"], "delete-match", "clip.mp4", {}, [], [], self.db_path)
-        self.assertTrue(delete_user(account["user_id"], self.db_path))
+        with tempfile.TemporaryDirectory() as model_root:
+            with patch.dict(os.environ, {"RALLYIQ_PERSONAL_MODEL_DIR": model_root}):
+                model_dir = personal_model_directory(account["user_id"])
+                model_dir.mkdir(parents=True, exist_ok=True)
+                artifact = personal_model_path(account["user_id"])
+                artifact.write_bytes(b"private-model-test")
+                self.assertTrue(artifact.exists())
+                self.assertTrue(delete_user(account["user_id"], self.db_path))
+                self.assertFalse(model_dir.exists())
         self.assertFalse(delete_user(account["user_id"], self.db_path))
         self.assertEqual(list_matches(account["user_id"], db_path=self.db_path), [])
         self.assertIsNone(authenticate_user("player_delete", "delete-password-123", self.db_path))
