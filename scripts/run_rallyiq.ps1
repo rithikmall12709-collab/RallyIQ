@@ -20,33 +20,27 @@ function Invoke-Checked {
 
 $PythonLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
 if (-not $PythonLauncher) {
-    throw 'Python launcher `py` was not found. Install Python 3.11+ from python.org and enable the Python launcher.'
+    throw 'Python launcher `py` was not found. Install the Python install manager from python.org.'
 }
 
-$PythonVersion = $null
-foreach ($Candidate in @('3.14', '3.13', '3.12', '3.11')) {
-    & py "-$Candidate" --version *> $null
-    if ($LASTEXITCODE -eq 0) {
-        $PythonVersion = $Candidate
-        break
-    }
-}
-if (-not $PythonVersion) {
-    throw 'No supported Python version was found. RallyIQ requires Python 3.11–3.14; install one from python.org.'
+$PythonVersion = '3.14'
+& py -3.14 --version *> $null
+if ($LASTEXITCODE -ne 0) {
+    throw 'RallyIQ uses Python 3.14 for its current Windows OpenCV/ML dependency set. Install it with: winget install --id Python.Python.3.14 --exact'
 }
 
-$VenvPath = Join-Path $RepoRoot '.venv'
+$VenvPath = Join-Path $RepoRoot '.venv-3.14'
 $VenvPython = Join-Path $VenvPath 'Scripts\python.exe'
 if (Test-Path $VenvPython) {
     $ExistingPythonVersion = (& $VenvPython --version 2>&1 | Out-String).Trim()
-    if ($ExistingPythonVersion -notmatch "Python\s+$([regex]::Escape($PythonVersion))(\.\d+)?$") {
-        Write-Host "Recreating .venv: expected Python $PythonVersion, found '$ExistingPythonVersion'." -ForegroundColor Yellow
+    if ($ExistingPythonVersion -notmatch 'Python\s+3\.14(\.\d+)?$') {
+        Write-Host "Recreating .venv-3.14: found '$ExistingPythonVersion'." -ForegroundColor Yellow
         Remove-Item -Path $VenvPath -Recurse -Force
     }
 }
 if (-not (Test-Path $VenvPython)) {
-    Write-Host "Creating virtual environment with Python $PythonVersion..." -ForegroundColor Cyan
-    Invoke-Checked 'py' @("-$PythonVersion", '-m', 'venv', '.venv')
+    Write-Host 'Creating RallyIQ Python 3.14 environment...' -ForegroundColor Cyan
+    Invoke-Checked 'py' @('-3.14', '-m', 'venv', '.venv-3.14')
 }
 
 $RequirementsPath = Join-Path $RepoRoot 'requirements.txt'
