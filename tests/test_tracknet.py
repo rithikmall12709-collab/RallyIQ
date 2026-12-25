@@ -37,6 +37,10 @@ class TrackNetWindowTests(unittest.TestCase):
             def to(self, _device):
                 return self
 
+            def contiguous(self, memory_format=None):
+                self.memory_format = memory_format
+                return self
+
             def __getitem__(self, item):
                 return FakeTensor(self.array[item])
 
@@ -50,6 +54,8 @@ class TrackNetWindowTests(unittest.TestCase):
                 return self.array
 
         class FakeTorch:
+            channels_last = "channels_last"
+
             @staticmethod
             def from_numpy(array):
                 return FakeTensor(array)
@@ -60,6 +66,7 @@ class TrackNetWindowTests(unittest.TestCase):
 
         class FakeModel:
             def __call__(self, tensor):
+                self.last_input_memory_format = getattr(tensor, "memory_format", None)
                 batch = tensor.array.shape[0]
                 heatmaps = np.zeros((batch, 1, 288, 512), dtype=np.float32)
                 for index in range(batch):
@@ -77,6 +84,7 @@ class TrackNetWindowTests(unittest.TestCase):
         detector.height = 288
         detector.sequence = 4
         detector.threshold = 0.5
+        detector.channels_last = True
 
         frame = np.zeros((288, 512, 3), dtype=np.uint8)
         windows = [[frame, frame, frame, frame] for _ in range(3)]
@@ -87,6 +95,7 @@ class TrackNetWindowTests(unittest.TestCase):
             output_height=1080,
         )
         self.assertEqual(len(predictions), 3)
+        self.assertEqual(detector.model.last_input_memory_format, "channels_last")
         self.assertAlmostEqual(predictions[0][0], 45 * 3.75, places=4)
         self.assertAlmostEqual(predictions[1][0], 75 * 3.75, places=4)
         self.assertAlmostEqual(predictions[2][0], 105 * 3.75, places=4)
