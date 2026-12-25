@@ -7,7 +7,7 @@ This repository is structured for Streamlit Community Cloud. The app entry point
 1. Sign in to https://share.streamlit.io/ using the GitHub account that owns this repository.
 2. Select **Create app**.
 3. Choose repository `rithikmall12709-collab/RallyIQ`, branch `main`, and main file path `app.py`.
-4. In Advanced settings, select Python 3.12.
+4. In Advanced settings, select Python 3.14.
 5. Deploy. Streamlit installs `requirements.txt` and launches the app.
 6. Open the generated public URL in a private/incognito browser window and run the smoke test below.
 
@@ -29,7 +29,7 @@ This static portfolio page is separate from the Streamlit app. The Streamlit app
 - Verify that the preview and coordinate grid render.
 - Enter the four singles-court corners in near-left, near-right, far-right, far-left order.
 - Confirm that the green outline follows the singles-court lines.
-- Run analysis with CPU and 4 FPS first.
+- Run analysis with CPU and 8–12 FPS first. If TrackNet is installed, try 24–30 FPS.
 - Verify that the five summary metrics render.
 - Open each tab and download the events CSV, tracks CSV, summary JSON, and annotated MP4.
 - Repeat with a second clip and check that an earlier upload is not exposed in the new session.
