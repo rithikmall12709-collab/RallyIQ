@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: rallyiq-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
