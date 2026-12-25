@@ -12,6 +12,17 @@ import math
 import numpy as np
 
 
+def load_trajectory_checkpoint_safely(torch, checkpoint: str | Path):
+    """Load trajectory weights only; never retry with unrestricted pickle."""
+    try:
+        return torch.load(str(checkpoint), map_location="cpu", weights_only=True)
+    except TypeError as exc:
+        raise RuntimeError(
+            "This PyTorch version does not support safe weights-only checkpoint loading. "
+            "Upgrade PyTorch before using trajectory prediction."
+        ) from exc
+
+
 def prepare_ball_history(
     frames: list[dict],
     width: int,
@@ -79,10 +90,7 @@ class BallTrajectoryPredictor:
         self.torch = torch
         device_name = "cuda:0" if device == "0" else device
         self.device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
-        try:
-            package = torch.load(str(checkpoint), map_location="cpu", weights_only=True)
-        except TypeError:
-            package = torch.load(str(checkpoint), map_location="cpu")
+        package = load_trajectory_checkpoint_safely(torch, checkpoint)
         if not isinstance(package, dict) or "state_dict" not in package:
             raise ValueError("Trajectory checkpoint must contain state_dict and metadata.")
         metadata = package.get("metadata", {})
