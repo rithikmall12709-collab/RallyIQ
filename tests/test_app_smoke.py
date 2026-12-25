@@ -10,7 +10,7 @@ class StreamlitAppSmokeTests(unittest.TestCase):
     def test_app_starts_without_errors(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=60).run()
         self.assertEqual(len(app.exception), 0, [exception.message for exception in app.exception])
-        self.assertTrue(any("RallyIQ" in title.value for title in app.title))
+        self.assertTrue(any("RallyIQ" in block.value for block in app.markdown))
 
 
 if __name__ == "__main__":
