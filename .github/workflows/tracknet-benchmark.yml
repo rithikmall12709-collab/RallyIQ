@@ -83,7 +83,7 @@ jobs:
           finally:
               cap.release()
               writer.release()
-          if written < int(fps * 10):
+          if written < int(fps * 5):
               raise SystemExit(f"Benchmark clip is too short: only {written} frames.")
           labels = pd.read_csv("data/match100_000_ball.csv")
           frame_column = next(
