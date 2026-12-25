@@ -24,7 +24,8 @@ class TrackNetBallDetector:
             raise RuntimeError("PyTorch is required for TrackNetV3. Install the optional training/inference dependencies.") from exc
 
         self.torch = torch
-        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        device_name = "cuda:0" if device == "0" else device
+        self.device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.threshold = float(threshold)
         self.width, self.height, self.sequence = 512, 288, 4
 
