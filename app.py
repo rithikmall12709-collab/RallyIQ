@@ -482,7 +482,12 @@ with quality_col2:
         st.caption("No major capture-quality issues were detected in the sampled frames. This heuristic check is not an accuracy guarantee.")
 
 with st.expander("Privacy and temporary files"):
-    st.write("Your upload and generated files are held in temporary storage for this session. Delete them at any time, including before running analysis.")
+    st.write(
+        "Uploads and generated analysis files are held in temporary storage. "
+        "You can delete the active session's files immediately with the control below. "
+        "A new app session also makes a best-effort pass to remove temporary entries older "
+        "than 24 hours; this is not a background timer or a guaranteed deletion schedule."
+    )
     st.button(
         "Delete my video and analysis files",
         key=f"delete_{session_key}",

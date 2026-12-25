@@ -51,6 +51,8 @@ Accounts are optional; guest users can still analyze videos. A signed-in account
 
 The shared vision checkpoints are not retrained from uploads or feedback. Human labels are saved per account. Each player can explicitly train an optional private Random Forest that predicts how their coach has historically rated confirmed, self-hit events (1–5). Training requires at least 30 rated events across 3 matches, holds out whole matches, and saves the model only if its MAE beats a constant-mean baseline. The artifact is stored under a hashed user-specific directory; it is not pooled with another account and does not affect tactical decision scores. This is subjective coach-rating personalization, not a validated stroke-quality model.
 
+Uploaded videos and generated analysis files are held separately in temporary storage, not in the account database. The app provides immediate manual deletion for the active session and makes a best-effort cleanup of temporary entries older than 24 hours when a new Streamlit session starts; this is not a background timer or a guaranteed deletion schedule. Do not upload confidential footage.
+
 The default SQLite database is stored under `data/`, which is ignored by Git. Private coach-rating artifacts default to `models/users/`, also ignored by Git. For a persistent hosted deployment, configure `RALLYIQ_DB_PATH` and `RALLYIQ_PERSONAL_MODEL_DIR` to protected persistent storage. Do not use an ephemeral local filesystem for account persistence or private model artifacts.
 
 ## System architecture
