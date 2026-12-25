@@ -137,6 +137,12 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertFalse(result["summary"]["tracknet_inference"]["mixed_precision"])
             self.assertLess(result["summary"]["ball_detection_rate"], 1.0)
             self.assertGreater(result["summary"]["players_tracked"], 0)
+            self.assertEqual(result["summary"]["ball_kinematics_fps"], 4.0)
+            self.assertEqual(
+                result["summary"]["spin_readiness"]["status"],
+                "insufficient_capture_quality",
+            )
+
             self.assertGreater(result["summary"]["candidate_shot_events"], 0)
             self.assertTrue(result["annotated_video"].exists())
             self.assertTrue(result["events_csv"].exists())
