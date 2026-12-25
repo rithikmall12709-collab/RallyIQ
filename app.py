@@ -78,12 +78,19 @@ UPLOAD_ROOT = TEMP_ROOT / "rallyiq_uploads"
 RESULT_ROOT = TEMP_ROOT / "rallyiq_results"
 
 
-def delete_session_files(video_path: str, result_dir: str, result_state_key: str) -> None:
-    """Delete the current session's upload and generated analysis files."""
+def delete_session_files(
+    video_path: str,
+    result_dir: str,
+    result_state_key: str,
+    quality_state_key: str,
+    court_state_key: str,
+) -> None:
+    """Delete this session's upload, generated outputs, and cached diagnostics."""
     try:
         Path(video_path).unlink(missing_ok=True)
         shutil.rmtree(result_dir, ignore_errors=True)
-        st.session_state.pop(result_state_key, None)
+        for state_key in (result_state_key, quality_state_key, court_state_key, f"{court_state_key}_error"):
+            st.session_state.pop(state_key, None)
         st.session_state.pop("rallyiq_upload_video", None)
         st.session_state["rallyiq_deletion_complete"] = True
         st.session_state.pop("rallyiq_deletion_error", None)
@@ -318,7 +325,6 @@ if uploaded.size > MAX_UPLOAD_BYTES:
 
 raw = uploaded.getvalue()
 file_hash = hashlib.sha256(raw).hexdigest()
-match_key = file_hash
 session_id = st.session_state.setdefault("rallyiq_session_id", uuid.uuid4().hex[:12])
 session_key = f"{file_hash[:16]}_{session_id}"
 video_dir = UPLOAD_ROOT
@@ -380,7 +386,13 @@ with st.expander("Privacy and temporary files"):
         "Delete my video and analysis files",
         key=f"delete_{session_key}",
         on_click=delete_session_files,
-        args=(str(video_path), str(RESULT_ROOT / session_key), f"rallyiq_result_{session_key}"),
+        args=(
+            str(video_path),
+            str(RESULT_ROOT / session_key),
+            f"rallyiq_result_{session_key}",
+            f"rallyiq_capture_quality_{session_key}",
+            f"rallyiq_court_detection_{session_key}",
+        ),
     )
 st.subheader("1. Automatic court registration")
 court_detection_key = f"rallyiq_court_detection_{session_key}"
@@ -484,7 +496,20 @@ if tracknet_enabled:
     st.caption("Ball model: pretrained RacketVision TrackNetV3 · For best trajectory detail, use the original frame rate (up to 30 FPS).")
 else:
     st.info("Ball model: general-purpose YOLO fallback. For tennis-specific ball tracking, download the public TrackNetV3 checkpoint using the instructions in TRAINING.md. A CUDA GPU is recommended.")
-st.caption("This version analyzes an uploaded clip and generates a near-real-time replay; it is not yet a live camera stream.")
+st.caption("The Streamlit app analyzes uploaded clips and generates a near-real-time replay. Experimental local webcam tracking is available separately through scripts/live_camera.py; hosted Streamlit sessions cannot access a visitor's webcam.")
+
+analysis_signature = {
+    "video_sha256": file_hash,
+    "court_points_px": [[round(float(x), 2), round(float(y), 2)] for x, y in points],
+    "analysis_fps": float(sample_fps),
+    "detector_confidence": round(float(confidence), 4),
+    "pose_enabled": bool(pose_enabled),
+    "ball_model": "tracknet_v3" if tracknet_enabled else "yolo_coco_sports_ball",
+    "court_method": court_detection.method if court_detection is not None else "manual",
+}
+match_key = hashlib.sha256(
+    json.dumps(analysis_signature, sort_keys=True, separators=(",", ":")).encode("utf-8")
+).hexdigest()
 
 if st.button("Analyze video", type="primary", disabled=not calibration_ok, width="stretch"):
     output_dir = RESULT_ROOT / session_key
