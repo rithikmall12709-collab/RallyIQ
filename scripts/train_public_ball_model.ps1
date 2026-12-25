@@ -1,0 +1,53 @@
+$ErrorActionPreference = "Stop"
+Write-Host "RallyIQ public-footage TrackNetV3 fine-tuning" -ForegroundColor Green
+Write-Host "This uses the MIT-licensed RacketVision reference implementation and dataset."
+Write-Host "Training requires substantial disk space and an NVIDIA GPU is strongly recommended."
+
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    throw "Git is required. Install Git for Windows first."
+}
+if (-not (Get-Command conda -ErrorAction SilentlyContinue)) {
+    throw "Install Miniconda/Anaconda first. The upstream training stack uses a separate Python 3.10 environment."
+}
+
+$root = Split-Path -Parent $PSScriptRoot
+$thirdParty = Join-Path $root "third_party\RacketVision"
+$dataDir = Join-Path $thirdParty "source\data"
+
+if (-not (Test-Path $thirdParty)) {
+    git clone --depth 1 https://github.com/OrcustD/RacketVision.git $thirdParty
+}
+conda create -n rallyiq-racketvision python=3.10 -y
+conda run -n rallyiq-racketvision pip install --upgrade pip
+conda run -n rallyiq-racketvision pip install torch==2.1.2 torchvision==0.16.2
+conda run -n rallyiq-racketvision pip install "mmengine>=0.10.7" pandas tqdm scikit-learn parse huggingface_hub
+
+Write-Host "Downloading the full RacketVision dataset (about 7.5 GB)..." -ForegroundColor Yellow
+conda run -n rallyiq-racketvision hf download linfeng302/RacketVision --repo-type dataset --local-dir $dataDir
+
+Write-Host "Downloading the official pretrained TrackNetV3 checkpoint..." -ForegroundColor Yellow
+conda run -n rallyiq-racketvision python (Join-Path $thirdParty "source\download_checkpoints.py") --module BallTrack --root (Join-Path $thirdParty "source")
+
+$preprocess = Join-Path $thirdParty "source\DataPreprocess"
+conda run -n rallyiq-racketvision python (Join-Path $preprocess "extract_frames.py") --data_root $dataDir --sport tennis
+conda run -n rallyiq-racketvision python (Join-Path $preprocess "create_median.py") --data_root $dataDir --sport tennis
+
+$ballTrack = Join-Path $thirdParty "source\BallTrack"
+$config = Join-Path $ballTrack "configs\tracknetv3_rallyiq_tennis.py"
+$base = Get-Content (Join-Path $ballTrack "configs\tracknetv3_base.py") -Raw
+$base = $base.Replace("for sport in ['badminton', 'tabletennis', 'tennis']:", "for sport in ['tennis']:")
+$base = $base.Replace("max_epochs=2", "max_epochs=12")
+$base = $base.Replace("load_from = None", "load_from = 'checkpoints/balltrack_best.pth'")
+Set-Content -Path $config -Value $base -Encoding utf8
+
+Push-Location $ballTrack
+try {
+    conda run -n rallyiq-racketvision python train.py --cfg configs/tracknetv3_rallyiq_tennis.py
+}
+finally {
+    Pop-Location
+}
+
+Write-Host "Training finished. Copy the best checkpoint from the generated work_dir to:" -ForegroundColor Green
+Write-Host "  $root\models\racketvision\balltrack_best.pth"
+Write-Host "Then re-run RallyIQ and it can use the TrackNetV3 model."
