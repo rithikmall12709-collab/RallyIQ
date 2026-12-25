@@ -109,6 +109,45 @@ def _cluster_segments(lines: np.ndarray, width: int, height: int):
     return grouped
 
 
+def _baseline_geometry_metrics(outer: np.ndarray, width: int, height: int) -> dict:
+    """Measure whether a quadrilateral is plausible for a full baseline view."""
+    points = np.asarray(outer, dtype=np.float32)
+    if points.shape != (4, 2) or not np.isfinite(points).all():
+        return {"plausible": False, "reason": "invalid corner coordinates"}
+
+    near_width = float(np.linalg.norm(points[1] - points[0]))
+    far_width = float(np.linalg.norm(points[2] - points[3]))
+    left_length = float(np.linalg.norm(points[3] - points[0]))
+    right_length = float(np.linalg.norm(points[2] - points[1]))
+    mean_baseline_width = max(1.0, (near_width + far_width) / 2.0)
+    mean_sideline_length = (left_length + right_length) / 2.0
+    side_to_baseline_ratio = mean_sideline_length / mean_baseline_width
+    baseline_width_ratio = max(near_width, far_width) / max(1.0, min(near_width, far_width))
+    inside_margin = (
+        bool(np.all(points[:, 0] >= -0.05 * width))
+        and bool(np.all(points[:, 0] <= 1.05 * width))
+        and bool(np.all(points[:, 1] >= -0.05 * height))
+        and bool(np.all(points[:, 1] <= 1.05 * height))
+    )
+    valid_axis_ratio = 0.10 <= side_to_baseline_ratio <= 2.50
+    valid_baseline_ratio = baseline_width_ratio <= 3.5
+    plausible = valid_axis_ratio and valid_baseline_ratio and inside_margin
+    reasons = []
+    if not valid_axis_ratio:
+        reasons.append("long-axis to baseline-width ratio is implausible")
+    if not valid_baseline_ratio:
+        reasons.append("near/far baseline width ratio is implausible")
+    if not inside_margin:
+        reasons.append("one or more court corners lie outside the visible frame")
+    return {
+        "plausible": bool(plausible),
+        "side_to_baseline_ratio": float(side_to_baseline_ratio),
+        "baseline_width_ratio": float(baseline_width_ratio),
+        "inside_frame_margin": inside_margin,
+        "reason": "; ".join(reasons) if reasons else None,
+    }
+
+
 def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     """Return an automatic singles-court quadrilateral when line evidence is adequate."""
     if frame is None or frame.size == 0:
@@ -210,32 +249,12 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
     # When four parallel sidelines are visible, the selected middle pair is
     # the singles court. When only two are visible, court type is ambiguous and
     # the UI explicitly asks the player to verify rather than shrinking blindly.
-    # Reject geometrically implausible baseline-camera fits. A dense cluster of
-    # unrelated arena lines can score highly under Hough support alone, so
-    # require the long court axis and projected baseline widths to be sensible.
-    edge_lengths = [
-        float(np.linalg.norm(outer[1] - outer[0])),  # near baseline
-        float(np.linalg.norm(outer[2] - outer[3])),  # far baseline
-        float(np.linalg.norm(outer[3] - outer[0])),  # left sideline
-        float(np.linalg.norm(outer[2] - outer[1])),  # right sideline
-    ]
-    near_width, far_width, left_length, right_length = edge_lengths
-    mean_baseline_width = max(1.0, (near_width + far_width) / 2.0)
-    mean_sideline_length = (left_length + right_length) / 2.0
-    side_to_baseline_ratio = mean_sideline_length / mean_baseline_width
-    baseline_width_ratio = max(near_width, far_width) / max(1.0, min(near_width, far_width))
-
-    # Full-court baseline-camera views should not look like a very tall,
-    # needle-thin quadrilateral. The tolerances intentionally favor rejection
-    # over an inaccurate automatic map.
-    if side_to_baseline_ratio < 0.10 or side_to_baseline_ratio > 2.50:
+    # Reject high-support fits that do not resemble a visible baseline-camera court.
+    geometry = _baseline_geometry_metrics(outer, width, height)
+    if not geometry["plausible"]:
         return None
-    if baseline_width_ratio > 3.5:
-        return None
-    if np.any(outer[:, 0] < -0.05 * width) or np.any(outer[:, 0] > 1.05 * width):
-        return None
-    if np.any(outer[:, 1] < -0.05 * height) or np.any(outer[:, 1] > 1.05 * height):
-        return None
+    side_to_baseline_ratio = geometry["side_to_baseline_ratio"]
+    baseline_width_ratio = geometry["baseline_width_ratio"]
 
     singles = outer.copy()
 
@@ -261,6 +280,7 @@ def detect_court_in_frame(frame: np.ndarray) -> CourtDetection | None:
             "court_area_ratio": round(float(area_ratio), 4),
             "side_to_baseline_ratio": round(float(side_to_baseline_ratio), 4),
             "baseline_width_ratio": round(float(baseline_width_ratio), 4),
+            "geometry_plausible": bool(geometry["plausible"]),
             "visible_parallel_sidelines": int(original_side_group_count),
             "singles_lines_explicitly_observed": bool(original_side_group_count >= 4),
         },
