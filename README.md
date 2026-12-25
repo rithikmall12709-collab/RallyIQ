@@ -119,13 +119,13 @@ The optional court-keypoint and trajectory LSTM models have training scripts but
 
 ## Run locally (Windows PowerShell)
 
-From the repository root, double-click `scripts/run_rallyiq.bat`, or run the PowerShell launcher:
+From the repository root, double-click `Open_RallyIQ.bat`, or run the PowerShell launcher:
 
 ```powershell
 .\scripts\run_rallyiq.ps1
 ```
 
-The launcher creates `.venv`, selects Python 3.11–3.14, installs dependencies when `requirements.txt` changes, and starts the app at `http://localhost:8501`. Use `-ForceInstall` to reinstall/update dependencies. If PowerShell blocks local scripts, run `Set-ExecutionPolicy -Scope Process Bypass` in that terminal and then start the launcher.
+The launcher creates the shared `.venv-3.14` environment used by both uploaded-video analysis and the local webcam tool, installs dependencies when `requirements.txt` changes, and starts the app at `http://localhost:8501`. Use `-ForceInstall` to reinstall/update dependencies. If PowerShell blocks local scripts, run `Set-ExecutionPolicy -Scope Process Bypass` in that terminal and then start the launcher.
 
 Manual setup is also supported:
 
