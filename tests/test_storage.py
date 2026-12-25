@@ -72,8 +72,8 @@ class AccountStorageTests(unittest.TestCase):
         save_match(
             account["user_id"], "m1", "clip.mp4",
             {"candidate_shot_events": 3, "player_movement": [
-                {"distance_m": 100.0, "coverage_area_m2": 15.0},
-                {"distance_m": 140.0, "coverage_area_m2": 25.0},
+                {"track_id": "player_1", "distance_m": 100.0, "distance_m_per_min": 75.0, "coverage_area_m2": 15.0},
+                {"track_id": "player_2", "distance_m": 140.0, "distance_m_per_min": 105.0, "coverage_area_m2": 25.0},
             ]},
             [], [], self.db_path,
         )
