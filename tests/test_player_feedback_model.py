@@ -1,5 +1,7 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from rallyiq.player_feedback_model import (
     delete_private_feedback_model,
@@ -102,6 +104,32 @@ class PrivatePlayerFeedbackModelTests(unittest.TestCase):
             self.assertFalse(first.exists())
             self.assertTrue(second.exists())
             self.assertFalse(delete_private_feedback_model("account-one", temp_dir))
+
+
+    def test_account_json_export_includes_private_model_metrics_without_binary(self):
+        from rallyiq.storage import delete_user
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.dict(os.environ, {"RALLYIQ_PERSONAL_MODEL_DIR": temp_dir}):
+                account = create_user("player_model_export", "model-export-password-123", Path(temp_dir) / "accounts.sqlite3")
+                result = train_private_feedback_model(
+                    account["user_id"],
+                    model_root=temp_dir,
+                    rows=self._training_rows(),
+                    min_examples=30,
+                    min_matches=3,
+                )
+                self.assertEqual(result["status"], "saved")
+                exported = export_user_data(
+                    account["user_id"],
+                    db_path=Path(temp_dir) / "accounts.sqlite3",
+                )
+                model_export = exported["private_coach_rating_model"]
+                self.assertIsNotNone(model_export)
+                self.assertEqual(model_export["trained_examples"], 100)
+                self.assertIn("mae", model_export["metrics"])
+                self.assertFalse(model_export["binary_artifact_included"])
+                self.assertNotIn("user_fingerprint", model_export)
+                delete_user(account["user_id"], Path(temp_dir) / "accounts.sqlite3")
 
 
 if __name__ == "__main__":
