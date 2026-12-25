@@ -23,14 +23,16 @@ if (-not $PythonLauncher) {
     throw 'Python launcher `py` was not found. Install Python 3.11+ from python.org and enable the Python launcher.'
 }
 
-$PythonVersion = '3.14'
-& py -3.14 --version *> $null
-if ($LASTEXITCODE -ne 0) {
-    $PythonVersion = '3'
-    & py -3 --version *> $null
-    if ($LASTEXITCODE -ne 0) {
-        throw 'No usable Python installation was found. Install Python 3.11 or newer.'
+$PythonVersion = $null
+foreach ($Candidate in @('3.14', '3.13', '3.12', '3.11')) {
+    & py "-$Candidate" --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $PythonVersion = $Candidate
+        break
     }
+}
+if (-not $PythonVersion) {
+    throw 'No supported Python version was found. RallyIQ requires Python 3.11–3.14; install one from python.org.'
 }
 
 $VenvPath = Join-Path $RepoRoot '.venv'
