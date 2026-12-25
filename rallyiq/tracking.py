@@ -11,14 +11,19 @@ def max_update_gap_for_seconds(
     grace_seconds: float,
     minimum_updates: int = 1,
 ) -> int:
-    """Convert a wall-clock grace interval into tracker update steps."""
+    """Convert a wall-clock grace interval into allowed missed updates.
+
+    Trackers expire on the first update where missed > max_missed. Flooring
+    the interval makes expiry occur on the first sampled update after the
+    requested grace period, rather than rounding the grace upward.
+    """
     if not math.isfinite(sample_fps) or sample_fps <= 0:
         raise ValueError("Sample FPS must be finite and positive.")
     if not math.isfinite(grace_seconds) or grace_seconds <= 0:
         raise ValueError("Grace interval must be finite and positive.")
     if minimum_updates < 1:
         raise ValueError("Minimum tracker updates must be at least one.")
-    return max(int(minimum_updates), int(round(sample_fps * grace_seconds)))
+    return max(int(minimum_updates), int(math.floor(sample_fps * grace_seconds)))
 
 
 class PlayerTracker:
