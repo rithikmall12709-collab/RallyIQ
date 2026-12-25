@@ -416,8 +416,12 @@ def compute_median_background(video_path: str | Path, max_samples: int = 32) -> 
                     samples.append(cv2.resize(frame, (512, 288)))
             expected_samples = min(max_samples, count)
             if len(samples) < expected_samples:
-                # Restart and stream the video if random access was incomplete.
-                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                # Reopen rather than trusting a partially successful seek
+                # position; some containers cannot rewind after random access.
+                cap.release()
+                cap = cv2.VideoCapture(str(video_path))
+                if not cap.isOpened():
+                    raise RuntimeError("Could not reopen video for streaming background estimation.")
                 samples = _stream_sample_background(cap, max_samples)
         else:
             samples = _stream_sample_background(cap, max_samples)
