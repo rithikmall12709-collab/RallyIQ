@@ -140,7 +140,7 @@ jobs:
           import cv2
           from pathlib import Path
           from rallyiq.pipeline import run_analysis
-          video = Path('data/match100_000.mp4')
+          video = Path('data/match100_000_20s.mp4')
           cap = cv2.VideoCapture(str(video))
           fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
           width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
