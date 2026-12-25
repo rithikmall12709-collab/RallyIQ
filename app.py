@@ -581,7 +581,10 @@ with c3:
 pose_enabled = st.checkbox("Enable player pose and movement analysis", value=False, help="Uses the optional YOLO pose model to estimate body keypoints. Adds compute cost; it does not identify racket contact or validate stroke mechanics.")
 
 if tracknet_enabled:
-    st.caption("Ball model: pretrained RacketVision TrackNetV3 · For best trajectory detail, use the original frame rate (up to 30 FPS).")
+    st.caption(
+        "Ball model: pretrained RacketVision TrackNetV3. It predicts at the selected tracking rate while retaining four consecutive source frames as temporal context. "
+        "Lower rates reduce model calls and speed up CPU analysis, but make the ball path and trajectory-change review sparser."
+    )
 else:
     st.info("Ball model: general-purpose YOLO fallback. For tennis-specific ball tracking, download the public TrackNetV3 checkpoint using the instructions in TRAINING.md. A CUDA GPU is recommended.")
 st.caption("The Streamlit app analyzes uploaded clips and generates a near-real-time replay. Experimental local webcam tracking is available separately through scripts/live_camera.py; hosted Streamlit sessions cannot access a visitor's webcam.")
@@ -689,16 +692,19 @@ if result:
             details[2].metric("Device", str(tracknet_info.get("device") or "unknown").upper())
             details[3].metric("Batch size", tracknet_info.get("batch_size") or "—")
             st.caption(
+                f"Analysis cadence: {tracknet_info.get('inference_sampling_fps') or source_rate:.2f} FPS · "
+                f"Source-frame coverage: {tracknet_info.get('source_frame_coverage_pct', 100.0):.1f}% · "
                 f"Memory layout: {tracknet_info.get('memory_format') or 'default'} · "
                 f"CPU threads: {tracknet_info.get('cpu_threads') or 'not applicable'} · "
                 f"CUDA mixed precision: {'on' if tracknet_info.get('mixed_precision') else 'off'}"
             )
-            if throughput is not None and source_rate > 0 and throughput < source_rate * 0.9:
-                slowdown = source_rate / max(throughput, 1e-6)
+            inference_cadence = float(tracknet_info.get("inference_sampling_fps") or source_rate or 0.0)
+            if throughput is not None and inference_cadence > 0 and throughput < inference_cadence * 0.9:
+                slowdown = inference_cadence / max(throughput, 1e-6)
                 st.warning(
-                    f"TrackNet is processing at about {throughput:.2f} source FPS versus "
-                    f"{source_rate:.2f} FPS capture ({slowdown:.1f}× slower than real time). "
-                    "This does not affect the saved video timestamps, but long CPU analyses may take substantially longer than clip duration."
+                    f"TrackNet is processing about {throughput:.2f} selected frames per second, "
+                    f"versus your {inference_cadence:.2f} FPS analysis cadence ({slowdown:.1f}× slower than that cadence). "
+                    "Lower the tracking rate for a faster, sparser ball path; use a rate near the source FPS for maximum trajectory detail."
                 )
         else:
             analysis_rate = float(summary.get("analysis_fps") or 0.0)
