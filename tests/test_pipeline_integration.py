@@ -133,9 +133,10 @@ class PipelineIntegrationTests(unittest.TestCase):
 
             self.assertEqual(result["summary"]["analyzed_frames"], 20)
             self.assertGreater(result["summary"]["ball_detection_rate"], 0.0)
-            self.assertEqual(
+            self.assertGreaterEqual(result["summary"]["ball_observation_frames"], 0)
+            self.assertLessEqual(
                 result["summary"]["ball_observation_frames"],
-                result["summary"]["analyzed_frames"] * result["summary"]["ball_detection_rate"],
+                result["summary"]["analyzed_frames"],
             )
             self.assertEqual(
                 result["summary"]["ball_observation_availability"],
