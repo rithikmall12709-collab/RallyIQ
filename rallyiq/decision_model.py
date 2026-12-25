@@ -10,7 +10,7 @@ FEATURE_COLUMNS = [
     "depth_score",
     "margin_score",
     "contact_distance_ratio",
-    "ball_speed_mps",
+    "court_plane_projected_speed_mps",
     "target_x",
     "target_y",
     "hitter_x",
