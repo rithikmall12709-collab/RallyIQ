@@ -1,5 +1,7 @@
 import unittest
 
+import pandas as pd
+
 from rallyiq.court import COURT_LENGTH_M, COURT_WIDTH_M, CourtMapper
 from rallyiq.decision_model import baseline_decision_score
 from rallyiq.events import extract_shot_events
@@ -37,7 +39,10 @@ class RallyIQCoreTests(unittest.TestCase):
         events = extract_shot_events(frames, mapper, 8.0, "test_match")
         self.assertGreaterEqual(len(events), 1)
         self.assertIn("baseline_score", events.columns)
-        self.assertIn("target_estimated", events.columns)
+        self.assertIn("court_projection_available", events.columns)
+        self.assertIn("projection_is_landing_point", events.columns)
+        self.assertFalse(bool(events.iloc[0]["projection_is_landing_point"]))
+        self.assertTrue(pd.isna(events.iloc[0]["baseline_score"]))
 
     def test_singles_filter_removes_people_outside_the_court(self):
         mapper = CourtMapper([(100, 900), (900, 900), (700, 100), (300, 100)])
