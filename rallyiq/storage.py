@@ -72,6 +72,7 @@ def initialize_database(db_path: str | Path | None = None):
                 summary_json TEXT NOT NULL,
                 events_json TEXT NOT NULL,
                 movement_json TEXT NOT NULL,
+                trajectory_events_json TEXT NOT NULL DEFAULT '[]',
                 UNIQUE(user_id, match_key)
             );
 
@@ -99,6 +100,8 @@ def initialize_database(db_path: str | Path | None = None):
         match_columns = {row["name"] for row in connection.execute("PRAGMA table_info(matches)").fetchall()}
         if "self_track_id" not in match_columns:
             connection.execute("ALTER TABLE matches ADD COLUMN self_track_id TEXT")
+        if "trajectory_events_json" not in match_columns:
+            connection.execute("ALTER TABLE matches ADD COLUMN trajectory_events_json TEXT NOT NULL DEFAULT '[]'")
 
 
 def _hash_password(password: str, salt: bytes) -> bytes:
@@ -175,24 +178,27 @@ def save_match(
     events: Iterable[dict],
     movement: Iterable[dict],
     db_path: str | Path | None = None,
+    trajectory_events: Iterable[dict] = (),
 ):
     initialize_database(db_path)
     timestamp = datetime.now(timezone.utc).isoformat()
     summary_json = json.dumps(_json_safe(summary), separators=(",", ":"))
     events_json = json.dumps(_json_safe(list(events)), separators=(",", ":"))
     movement_json = json.dumps(_json_safe(list(movement)), separators=(",", ":"))
+    trajectory_events_json = json.dumps(_json_safe(list(trajectory_events)), separators=(",", ":"))
     with _connection(db_path) as connection:
         connection.execute(
             """
-            INSERT INTO matches(user_id, match_key, video_name, created_at, summary_json, events_json, movement_json)
-            VALUES(?,?,?,?,?,?,?)
+            INSERT INTO matches(user_id, match_key, video_name, created_at, summary_json, events_json, movement_json, trajectory_events_json)
+            VALUES(?,?,?,?,?,?,?,?)
             ON CONFLICT(user_id, match_key) DO UPDATE SET
                 video_name=excluded.video_name,
                 summary_json=excluded.summary_json,
                 events_json=excluded.events_json,
-                movement_json=excluded.movement_json
+                movement_json=excluded.movement_json,
+                trajectory_events_json=excluded.trajectory_events_json
             """,
-            (user_id, match_key, Path(video_name).name, timestamp, summary_json, events_json, movement_json),
+            (user_id, match_key, Path(video_name).name, timestamp, summary_json, events_json, movement_json, trajectory_events_json),
         )
 
 
@@ -201,7 +207,7 @@ def list_matches(user_id: str, limit: int = 20, db_path: str | Path | None = Non
     with _connection(db_path) as connection:
         rows = connection.execute(
             """
-            SELECT match_key, video_name, created_at, summary_json
+            SELECT match_key, video_name, created_at, summary_json, trajectory_events_json
             FROM matches
             WHERE user_id = ?
             ORDER BY created_at DESC
@@ -217,6 +223,7 @@ def list_matches(user_id: str, limit: int = 20, db_path: str | Path | None = Non
                 "video_name": row["video_name"],
                 "created_at": row["created_at"],
                 "summary": json.loads(row["summary_json"]),
+                "trajectory_events": json.loads(row["trajectory_events_json"] or "[]"),
             }
         )
     return output
@@ -456,13 +463,14 @@ def export_user_data(user_id: str, db_path: str | Path | None = None):
     for match in matches:
         with _connection(db_path) as connection:
             row = connection.execute(
-                "SELECT events_json, movement_json, self_track_id FROM matches WHERE user_id=? AND match_key=?",
+                "SELECT events_json, movement_json, trajectory_events_json, self_track_id FROM matches WHERE user_id=? AND match_key=?",
                 (user_id, match["match_key"]),
             ).fetchone()
         output_matches.append({
             **match,
             "events": json.loads(row["events_json"]),
             "movement": json.loads(row["movement_json"]),
+            "trajectory_events": json.loads(row["trajectory_events_json"] or "[]"),
             "self_track_id": row["self_track_id"],
             "event_reviews": list_event_reviews(user_id, match["match_key"], db_path),
         })
