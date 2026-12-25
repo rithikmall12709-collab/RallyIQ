@@ -528,7 +528,10 @@ default_points = [
     (int(width * 0.28), int(height * 0.18)),
 ]
 if court_detection is not None:
-    auto_points = [(float(x), float(y)) for x, y in court_detection.points]
+    auto_points = [
+        (float(np.clip(x, 0, width - 1)), float(np.clip(y, 0, height - 1)))
+        for x, y in court_detection.points
+    ]
     score_label = "model keypoint score (uncalibrated)" if court_detection.method.startswith("ResNet-18") else "line-evidence score (uncalibrated)"
     if court_detection.confidence >= 0.58:
         st.success(f"Automatic court registration found the court · {court_detection.confidence:.0%} {score_label}")
@@ -565,7 +568,10 @@ with button_col2:
             st.warning("No usable court quadrilateral was found on this frame. Keep the current handles or choose a clearer frame.")
         else:
             st.session_state[court_detection_key] = frame_detection
-            st.session_state[court_points_key] = [[float(x), float(y)] for x, y in frame_detection.points]
+            st.session_state[court_points_key] = [
+                [float(np.clip(x, 0, width - 1)), float(np.clip(y, 0, height - 1))]
+                for x, y in frame_detection.points
+            ]
             st.session_state[court_editor_revision_key] += 1
             st.rerun()
 
@@ -593,7 +599,16 @@ for index, (column, name, color) in enumerate(zip(legend_cols, COURT_CORNER_NAME
 editor_scale = min(1.0, 1280.0 / max(width, height))
 editor_width = max(1, int(round(width * editor_scale)))
 editor_height = max(1, int(round(height * editor_scale)))
-marked_editor_frame = draw_court_markings(preview_frame, points)
+try:
+    CourtMapper(points)
+    editor_geometry_valid = True
+except Exception:
+    editor_geometry_valid = False
+marked_editor_frame = (
+    draw_court_markings(preview_frame, points)
+    if editor_geometry_valid
+    else preview_frame.copy()
+)
 if (editor_width, editor_height) != (width, height):
     marked_editor_frame = cv2.resize(
         marked_editor_frame, (editor_width, editor_height), interpolation=cv2.INTER_AREA
