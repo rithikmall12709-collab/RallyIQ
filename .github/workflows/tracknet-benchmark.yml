@@ -38,6 +38,10 @@ jobs:
           curl --fail --location --retry 3 "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/videos/match100_000.mp4" -o data/match100_000.mp4
           curl --fail --location --retry 3 "https://huggingface.co/datasets/linfeng302/RacketVision/resolve/main/tennis/all/match100/csv/000_ball.csv" -o data/match100_000_ball.csv
 
+      - name: Evaluate automatic court registration
+        run: |
+          mkdir -p benchmark-court
+          python evaluate_court_registration.py --video data/match100_000.mp4 --reference benchmarks/racketvision_match100_court_reference.json --output benchmark-court/metrics.json
       - name: Run YOLO fallback
         run: |
           python - <<'PY'
@@ -113,6 +117,7 @@ jobs:
         with:
           name: rallyiq-ball-model-comparison
           path: |
+            benchmark-court/
             benchmark-yolo/
             benchmark-tracknet/
             data/match100_000_ball.csv
