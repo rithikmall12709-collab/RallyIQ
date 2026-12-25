@@ -75,6 +75,22 @@ flowchart TD
 - **Exports:** annotated sampled-frame MP4, event CSV, all tracks, source-frame ball kinematics, pose keypoints, movement summary, and JSON summary. Optional LSTM forecasting appears only when a locally trained checkpoint exists.
 
 
+## Latest ball-localization comparison (2026-12-25)
+
+The latest controlled comparison evaluates the general-purpose YOLO fallback and the official pretrained RacketVision TrackNetV3 model on the same 8-second public tennis segment. Both use the same 31 labeled frames and a 30-pixel localization tolerance.
+
+| Metric | YOLO COCO fallback | RacketVision TrackNetV3 |
+|---|---:|---:|
+| Precision | 0.7000 | 0.7419 |
+| Recall | 0.2258 | 0.7419 |
+| F1 | 0.3415 | 0.7419 |
+| Mean matched localization error | 9.496 px | 10.281 px |
+| Median matched localization error | 12.055 px | 7.662 px |
+
+TrackNetV3 achieved about 2.17× the F1 and 3.28× the recall on this small sample, while YOLO had a slightly lower mean error among its matched detections. The comparison is limited to one 8-second segment; it does not establish performance across arbitrary courts, camera angles, lighting conditions, or playing levels. TrackNet's initial CPU throughput baseline was 0.51 source FPS, so this is not a real-time CPU pipeline. The court detector's automatic quadrilateral estimate also remains unvalidated; the separate geometry diagnostic showed substantial corner error against a manually estimated reference.
+
+See [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md), the [YOLO vs. TrackNetV3 workflow](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml), and its [GitHub Actions runs](https://github.com/rithikmall12709-collab/RallyIQ/actions/workflows/tracknet-benchmark.yml) for measurement details and future comparisons. The older YOLO end-to-end baseline follows.
+
 ## First public-footage benchmark (2026-12-24)
 
 RallyIQ ran end-to-end on the public RacketVision sample `match100_000.mp4` using CPU inference, sampled at 6.25 FPS from a 25 FPS, 1920×1080 source. The GitHub Actions job downloaded the video and labels, ran YOLO inference, produced annotated video/CSV/JSON outputs, and evaluated ball coordinates against the supplied annotations. The benchmark now uses manually estimated singles-court corners for this broadcast camera and the court-aware player filter.
