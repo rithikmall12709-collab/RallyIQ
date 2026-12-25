@@ -12,6 +12,8 @@ RallyIQ is a computer-vision research prototype for turning tennis footage into 
 - Source code: this GitHub repository.
 - Public test-data instructions: see [`TEST_DATA.md`](TEST_DATA.md).
 
+[Model card and provenance](MODEL_CARD.md) · [Training and evaluation guide](TRAINING.md)
+
 ## Current computer-vision capabilities
 
 - **Automatic court registration:** first tries an optional trained 14-landmark ResNet-18 heatmap model, then falls back to multi-frame OpenCV line-family geometry. Both report uncalibrated evidence scores; weak registration requires manual verification. The learned model can be trained on the public 8,841-image court-keypoint dataset using `scripts/train_court_keypoints.py`.
