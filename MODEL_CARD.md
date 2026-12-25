@@ -1,6 +1,6 @@
 # RallyIQ model card and provenance
 
-Last updated: 2026-12-25
+Last updated: 2026-12-24
 
 ## Runtime model inventory
 
