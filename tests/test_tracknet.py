@@ -16,7 +16,7 @@ class TrackNetWindowTests(unittest.TestCase):
         current = np.full((2, 2, 3), 2, dtype=np.uint8)
         window = previous_frame_window([first], current, sequence=4)
         self.assertEqual(len(window), 4)
-        self.assertNotIn(current, window)
+        self.assertTrue(all(frame is not current for frame in window))
         self.assertTrue(all(frame is first for frame in window))
 
     def test_full_history_preserves_four_preceding_frames_in_order(self):
