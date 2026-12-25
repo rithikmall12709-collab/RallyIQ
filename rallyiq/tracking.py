@@ -134,12 +134,16 @@ class BallTracker:
             )
 
         if elapsed > self.max_prediction_gap:
-            predicted = previous
-        else:
-            predicted = (
-                previous[0] + velocity[0] * elapsed,
-                previous[1] + velocity[1] * elapsed,
-            )
+            # The old path is too stale to be a meaningful prior. Reset
+            # association to the strongest current detector observation.
+            selected = max(candidates, key=lambda item: item[1])[0]
+            self.history.append(selected)
+            return selected
+
+        predicted = (
+            previous[0] + velocity[0] * elapsed,
+            previous[1] + velocity[1] * elapsed,
+        )
 
         base_gate = max(150.0, frame_diagonal * 0.15)
         gate = base_gate * min(1.8, 1.0 + 0.12 * max(0, elapsed - 1))
